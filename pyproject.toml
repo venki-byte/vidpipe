@@ -1,0 +1,106 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vidpipe"
+version = "0.0.1"
+description = "A zero-copy GPU video inference pipeline with a reproducible benchmark."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11,<3.13"
+authors = [{ name = "venkat" }]
+# Core dependencies are importable on a machine with no GPU (this is what CI installs).
+# torch is deliberately absent here: the CPU and CUDA builds come from different
+# package indexes, so it is installed explicitly (see README quick start and ci.yml).
+dependencies = [
+    "numpy",
+    "av",
+    "opencv-python-headless",
+    "typer",
+    "pydantic>=2",
+    "pyyaml",
+    "matplotlib",
+    "onnx",
+]
+
+[project.optional-dependencies]
+# Needs an NVIDIA GPU. Install torch from the PyTorch CUDA index first.
+gpu = [
+    "onnxruntime-gpu",
+    "tensorrt-cu12",
+    "PyNvVideoCodec",
+    "cupy-cuda12x",
+    "nvidia-ml-py",
+]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+    "mypy",
+    "pre-commit",
+    "types-PyYAML",
+]
+
+[project.scripts]
+vidpipe = "vidpipe.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+vidpipe = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "T20", "PTH"]
+ignore = ["B008"]  # typer uses function calls as argument defaults by design
+
+[tool.ruff.lint.per-file-ignores]
+"src/vidpipe/cli.py" = ["T20"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+strict = true
+warn_unused_ignores = true
+# Third-party GPU libraries ship no (or partial) type information.
+[[tool.mypy.overrides]]
+module = [
+    "tensorrt.*",
+    "PyNvVideoCodec.*",
+    "cupy.*",
+    "pynvml.*",
+    "onnxruntime.*",
+    "onnx.*",
+    "av.*",
+    "cv2.*",
+    "matplotlib.*",
+    "torch.*",
+]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: needs the NVIDIA GPU on this machine (deselected in CI)",
+    "slow: takes more than a few seconds",
+]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["vidpipe"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
+
+# torch is skipped for type information (see above), so nn.Module resolves to Any.
+[[tool.mypy.overrides]]
+module = ["vidpipe.models.*", "vidpipe.runners.*"]
+disallow_subclassing_any = false

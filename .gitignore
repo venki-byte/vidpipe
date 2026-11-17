@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Generated or fetched binaries: never committed (CLAUDE.md, "Git and documentation")
+artifacts/
+*.pth
+*.onnx
+*.engine
+*.plan
+*.mp4
+*.mkv
+*.h264
+*.hevc
+*.trace.json
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
