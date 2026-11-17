@@ -1,0 +1,141 @@
+"""Tables from results files. Every number printed here comes from a results JSON.
+
+Runs are grouped by configuration. Throughput is summarised across runs with the
+median, a bootstrap 95% CI and the coefficient of variation (``bench.stats``). For
+sequential pipelines the "gap" column compares the sum of per-stage times with the
+frame time ``1000 / fps`` (Phase 5 acceptance: within 5%); the stage times include
+warm-up frames (see ``harness``), so the gap is approximate.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+
+from vidpipe.bench.schema import RunResult
+from vidpipe.bench.stats import Summary, median, summarize
+
+STAGES = ("decode", "to_rgb", "infer", "to_nv12", "encode", "queue_wait")
+NOT_MEASURED = "not measured"
+
+
+@dataclass
+class ConfigSummary:
+    """Across-run summary of one configuration."""
+
+    key: tuple[str, str, str, str, str, str, str]
+    runs: int
+    fps: Summary
+    p95_ms: float
+    stage_ms: dict[str, float]
+    vram_peak_mb: int | None
+    power_w: float | None
+    temp_c_max: int | None
+    throttled: bool | None
+    fallbacks: list[str]
+    mode: str
+    gap_pct: float | None
+
+
+def group_runs(runs: list[RunResult]) -> dict[tuple[str, ...], list[RunResult]]:
+    """Group runs by (pipeline, model, preset, clip, input codec, output codec, precision)."""
+    groups: dict[tuple[str, ...], list[RunResult]] = defaultdict(list)
+    for r in runs:
+        groups[
+            (r.pipeline, r.model, r.preset, r.clip, r.input_codec, r.output_codec, r.precision)
+        ].append(r)
+    return dict(sorted(groups.items()))
+
+
+def _opt_max(values: list[int | None]) -> int | None:
+    xs = [v for v in values if v is not None]
+    return max(xs) if xs else None
+
+
+def _opt_median(values: list[float | None]) -> float | None:
+    xs = [v for v in values if v is not None]
+    return median(xs) if xs else None
+
+
+def summarize_config(key: tuple[str, ...], runs: list[RunResult]) -> ConfigSummary:
+    """Summarise the runs of one configuration."""
+    fps = summarize([r.fps for r in runs])
+    stage = {s: median([getattr(r.stage_ms, s) for r in runs]) for s in STAGES}
+    throttle = [r.throttled for r in runs if r.throttled is not None]
+    mode = str(runs[0].notes.get("mode", "sequential"))
+    gap = None
+    if mode == "sequential" and fps.median > 0:
+        gap = (
+            100.0
+            * (sum(v for k, v in stage.items() if k != "queue_wait") - 1000.0 / fps.median)
+            / (1000.0 / fps.median)
+        )
+    return ConfigSummary(
+        key=key,  # type: ignore[arg-type]
+        runs=len(runs),
+        fps=fps,
+        p95_ms=median([r.frame_ms_p95 for r in runs]),
+        stage_ms=stage,
+        vram_peak_mb=_opt_max([r.vram_peak_mb for r in runs]),
+        power_w=_opt_median([r.power_w_mean for r in runs]),
+        temp_c_max=_opt_max([r.temp_c_max for r in runs]),
+        throttled=any(throttle) if throttle else None,
+        fallbacks=sorted({f for r in runs for f in r.fallbacks}),
+        mode=mode,
+        gap_pct=gap,
+    )
+
+
+def summarize_all(runs: list[RunResult]) -> list[ConfigSummary]:
+    """Summaries of every configuration, sorted by key."""
+    return [summarize_config(k, v) for k, v in group_runs(runs).items()]
+
+
+def _fmt(value: float | int | None, spec: str = ".1f") -> str:
+    return NOT_MEASURED if value is None else format(value, spec)
+
+
+def _yes_no(value: bool | None) -> str:
+    return NOT_MEASURED if value is None else ("yes" if value else "no")
+
+
+def throughput_table(summaries: list[ConfigSummary]) -> str:
+    """GitHub-flavoured Markdown table of throughput and hardware figures."""
+    head = (
+        "| Pipeline | Model | Preset | Clip | In codec | Runs | FPS median (95% CI) | CV | "
+        "p95 frame ms | Peak VRAM MB | Power W | Max temp C | Throttled |\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+    )
+    rows = []
+    for s in summaries:
+        pid, model, preset, clip, icodec, _ocodec, _prec = s.key
+        rows.append(
+            f"| {pid} | {model} | {preset} | {clip} | {icodec} | {s.runs} | "
+            f"{s.fps.median:.1f} ({s.fps.ci_low:.1f}-{s.fps.ci_high:.1f}) | {100 * s.fps.cv:.1f}% | "
+            f"{s.p95_ms:.1f} | {_fmt(s.vram_peak_mb, 'd')} | {_fmt(s.power_w)} | "
+            f"{_fmt(s.temp_c_max, 'd')} | {_yes_no(s.throttled)} |"
+        )
+    return "\n".join([head, *rows])
+
+
+def stage_table(summaries: list[ConfigSummary]) -> str:
+    """Per-stage milliseconds per frame (median across runs) and the sequential gap."""
+    head = (
+        "| Pipeline | Model | Preset | Clip | "
+        + " | ".join(f"{s} ms" for s in STAGES)
+        + " | Stage sum vs frame time |\n|"
+        + "---|" * (5 + len(STAGES))
+    )
+    rows = []
+    for s in summaries:
+        pid, model, preset, clip, *_ = s.key
+        gap = "n/a (overlapped)" if s.gap_pct is None else f"{s.gap_pct:+.1f}%"
+        cells = " | ".join(f"{s.stage_ms[g]:.2f}" for g in STAGES)
+        rows.append(f"| {pid} | {model} | {preset} | {clip} | {cells} | {gap} |")
+    return "\n".join([head, *rows])
+
+
+def fallback_notes(summaries: list[ConfigSummary]) -> str:
+    """Bullet list of fallbacks recorded in the runs (empty string if none)."""
+    lines = [f"- Pipeline {s.key[0]} / {s.key[1]}: {f}" for s in summaries for f in s.fallbacks]
+    return "\n".join(lines)

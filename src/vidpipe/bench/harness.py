@@ -1,0 +1,208 @@
+"""Benchmark harness: runs the interleaved schedule and writes one results file.
+
+Per run: start the telemetry sampler, run the job, stop the sampler, then compute
+metrics from the frame-completion times with the first ``warmup_frames`` discarded.
+A run that raises is recorded in ``failures`` and never averaged in; it does not
+stop the matrix. All collaborators are injected so the harness is testable
+without a GPU.
+
+``stage_ms`` basis: the executor reports total seconds per stage over the whole run,
+so ``stage_ms`` is that total divided by all frames processed *including warm-up*
+(recorded in ``notes["stage_ms_basis"]``). FPS and frame-time percentiles use only
+the measured window.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Protocol
+
+from vidpipe.bench.matrix import MatrixConfig, RunSpec, schedule
+from vidpipe.bench.schema import (
+    Environment,
+    Quality,
+    ResultsFile,
+    RunResult,
+    StageMs,
+    git_commit,
+    now_iso,
+    write_results,
+)
+from vidpipe.bench.stats import frame_time_stats
+from vidpipe.config import clip_filename, load_pipeline_config
+
+log = logging.getLogger(__name__)
+
+STAGE_GROUPS = ("decode", "to_rgb", "infer", "to_nv12", "encode", "queue_wait")
+STAGE_MS_BASIS = "all_frames_including_warmup"
+
+
+class Sampler(Protocol):
+    """Telemetry sampler (``vidpipe.obs.nvml.NvmlSampler``)."""
+
+    def start(self) -> None:
+        """Begin sampling."""
+
+    def stop(self) -> Any:
+        """Stop and return a ``Telemetry``."""
+
+
+QualityFn = Callable[[Path, Path], float | None]
+
+
+class Harness:
+    """Runs a matrix. See the module docstring."""
+
+    def __init__(
+        self,
+        run_job: Callable[..., Any],
+        sampler_factory: Callable[[], Sampler],
+        environment_fn: Callable[[], Environment],
+        clip_dir: Path,
+        out_dir: Path,
+        work_dir: Path,
+        cooldown_s: float = 20.0,
+        between_runs_hook: Callable[[], None] | None = None,
+        quality_fn: QualityFn | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        job_spec_cls: Any = None,
+    ) -> None:
+        self.run_job, self.sampler_factory = run_job, sampler_factory
+        self.environment_fn = environment_fn
+        self.clip_dir, self.out_dir, self.work_dir = clip_dir, out_dir, work_dir
+        self.cooldown_s, self.hook = cooldown_s, between_runs_hook
+        self.quality_fn, self.sleep = quality_fn, sleep
+        self.job_spec_cls = job_spec_cls
+
+    def input_path(self, spec: RunSpec) -> Path:
+        """Path of the clip a configuration reads."""
+        return self.clip_dir / clip_filename(spec.clip, spec.preset, spec.input_codec)
+
+    def check_inputs(self, configs: list[RunSpec]) -> None:
+        """Fail early, naming the fix, if any input clip is missing."""
+        missing = sorted(
+            {str(self.input_path(c)) for c in configs if not self.input_path(c).is_file()}
+        )
+        if missing:
+            raise FileNotFoundError(
+                f"{len(missing)} input clip(s) missing, first: {missing[0]}. "
+                "Generate them with `vidpipe assets make`."
+            )
+
+    def _spec(self, cfg: RunSpec, index: int, matrix: MatrixConfig) -> Any:
+        cls = self.job_spec_cls
+        if cls is None:
+            from vidpipe.pipeline.build import JobSpec as cls
+        out = self.work_dir / f"{cfg.label()}_r{index}.mp4"
+        return cls(
+            pipeline=load_pipeline_config(cfg.pipeline),
+            model=cfg.model,
+            input_path=self.input_path(cfg),
+            output_path=out,
+            warmup_frames=matrix.warmup_frames,
+            max_frames=matrix.warmup_frames + matrix.measured_frames,
+        )
+
+    def _result(
+        self, cfg: RunSpec, index: int, matrix: MatrixConfig, spec: Any, job: Any, tel: Any
+    ) -> RunResult:
+        stats = job.stats
+        warm = matrix.warmup_frames
+        times = [t for _, t in stats.completions[warm:]]
+        if len(times) < 2:
+            raise ValueError(
+                f"only {len(times)} measured frames after {warm} warm-up frames; "
+                "the clip is too short for this matrix."
+            )
+        fps, p50, p95 = frame_time_stats(times)
+        n = max(stats.frames_out, 1)
+        stage = {g: 1000.0 * stats.group_s.get(g, 0.0) / n for g in STAGE_GROUPS}
+        quality = Quality()
+        if self.quality_fn is not None:
+            psnr = self.quality_fn(spec.input_path, spec.output_path)
+            quality = Quality(psnr_vs_reference_db=psnr)
+        return RunResult(
+            pipeline=cfg.pipeline,
+            model=cfg.model,
+            precision=spec.pipeline.precision,
+            preset=cfg.preset,
+            clip=cfg.clip,
+            input_codec=cfg.input_codec,
+            output_codec=cfg.output_codec,
+            run_index=index,
+            frames=len(times),
+            warmup_frames=warm,
+            fps=fps,
+            frame_ms_p50=p50,
+            frame_ms_p95=p95,
+            wall_s=stats.wall_s,
+            stage_ms=StageMs(**stage),
+            vram_peak_mb=tel.mem_used_max_mb,
+            torch_peak_mb=int(job.torch_peak_mb) if job.torch_peak_mb is not None else None,
+            power_w_mean=tel.power_w_mean,
+            temp_c_max=tel.temp_c_max,
+            gpu_util_mean=tel.gpu_util_mean,
+            dec_util_mean=tel.dec_util_mean,
+            enc_util_mean=tel.enc_util_mean,
+            throttled=tel.throttled,
+            fallbacks=list(job.fallbacks),
+            quality=quality,
+            notes={"stage_ms_basis": STAGE_MS_BASIS, "mode": stats.mode},
+        )
+
+    def run(self, matrix: MatrixConfig, configs: list[RunSpec], runs: int | None = None) -> Path:
+        """Run the interleaved schedule and write the results file; return its path."""
+        self.check_inputs(configs)
+        self.work_dir.mkdir(parents=True, exist_ok=True)
+        results: list[RunResult] = []
+        failures: list[dict[str, str]] = []
+        plan = schedule(configs, runs or matrix.runs)
+        for step, (cfg, index) in enumerate(plan):
+            log.info("run %d/%d: %s #%d", step + 1, len(plan), cfg.label(), index)
+            if self.hook is not None:
+                self.hook()
+            if step and self.cooldown_s:
+                self.sleep(self.cooldown_s)
+            sampler = self.sampler_factory()
+            spec = self._spec(cfg, index, matrix)
+            sampler.start()
+            try:
+                job = self.run_job(spec)
+            except Exception as exc:
+                sampler.stop()
+                log.exception("run failed: %s #%d", cfg.label(), index)
+                failures.append(
+                    {
+                        "config": cfg.label(),
+                        "run": str(index),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+                continue
+            tel = sampler.stop()
+            try:
+                results.append(self._result(cfg, index, matrix, spec, job, tel))
+            except Exception as exc:
+                failures.append(
+                    {
+                        "config": cfg.label(),
+                        "run": str(index),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+        file = ResultsFile(
+            created=now_iso(),
+            git_commit=git_commit(),
+            command=f"vidpipe bench --matrix {matrix.name}",
+            environment=self.environment_fn(),
+            runs=results,
+            failures=failures,
+        )
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        path = write_results(file, self.out_dir / f"{stamp}-{matrix.name}.json")
+        log.info("wrote %s (%d runs, %d failures)", path, len(results), len(failures))
+        return path

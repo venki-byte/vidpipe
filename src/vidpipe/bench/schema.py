@@ -107,6 +107,7 @@ class ResultsFile(_Strict):
     command: str | None = None
     environment: Environment
     runs: list[RunResult] = Field(default_factory=list)
+    failures: list[dict[str, str]] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
