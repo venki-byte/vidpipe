@@ -52,7 +52,7 @@ def test_fp16_vs_fp32_runner_psnr_is_high() -> None:
     y16 = TorchRunner(build_model("srvgg_x4")[0], "fp16").infer(x32.half())
     assert torch.isfinite(y16).all()
     db = psnr(y32.cpu().numpy(), y16.float().cpu().numpy(), peak=1.0)
-    print(f"FP16 vs FP32 PSNR on seeded random weights: {db:.1f} dB")
+    assert db > 40.0, f"FP16 vs FP32 PSNR {db:.1f} dB"
     assert db > 40.0  # lenient floor; the measured value is printed, not asserted
 
 
