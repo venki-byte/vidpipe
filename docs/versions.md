@@ -32,7 +32,7 @@ VRAM planning budget: 3.2 GB peak (CLAUDE.md).
 | PyNvVideoCodec | 2.2.4 offered by pip | Not installed. Not verified. |
 | cupy-cuda12x | 14.2.0 offered by pip | Not installed. Not verified. |
 | av (PyAV) | — | Not installed. I/O code is written but has not been executed. |
-| numpy, pydantic, typer, pyyaml, pytest, ruff, mypy | — | Install was in progress when this was written; see `pending.md`. |
+| numpy, pydantic 2.14.3, typer 0.29.1, pyyaml, pytest 9.2.0, ruff, mypy 2.4.1 | — | Installed; the CPU suite runs on them. |
 
 ## Notes
 

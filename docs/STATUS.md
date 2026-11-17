@@ -2,16 +2,19 @@
 
 Last updated: 2026-11-17
 
-## Current phase: 0 — Environment and scaffold (in progress, not done)
+## Where the work stands
+Everything that needs no large download is written, tested and committed. 346 CPU tests and 10 GPU tests pass; `ruff` and strict `mypy` are clean. Stress scenarios pass 50 consecutive repetitions.
 
-Work stopped because the GPU packages could not be downloaded on a slow connection.
-
-- Done: machine probed; `.venv` created; `torch 2.14.1+cu126` installed and sees the GPU;
-  repository scaffold written; doctor check framework written.
-- Not done: the remaining installs, the real doctor checks, the CLI, `docs/versions.md`,
-  the lock file, the phase document, and the first commits.
-- Nothing has been tested or committed yet.
+| Phase | State |
+| --- | --- |
+| 0 Environment and scaffold | Partial: torch works; ORT, TensorRT, PyNvVideoCodec, CuPy, PyAV not installed; 4 doctor checks fail on purpose |
+| 1 Assets, CPU baseline | Code written; blocked on PyAV (clips cannot be generated) |
+| 2 Models and runners | Models and TorchRunner done; ONNX export written but untested; ORT/TRT runners not started |
+| 3 GPU decode / colour / encode | Torch-op colour done and GPU-tested; NVDEC/NVENC/fused kernel not started |
+| 4 Executor | Done and stress-tested; resume end-to-end test needs real clips |
+| 5 Observability and harness | Done and unit-tested; no real benchmark has run |
+| 6 Optimisation study | Not started |
+| 7 Release | Docs partly written |
 
 ## Next step
-
-Follow [pending.md](../pending.md) from step 1.
+Follow [pending.md](../pending.md): install the packages on a fast connection, then verify and write the library-dependent parts.
