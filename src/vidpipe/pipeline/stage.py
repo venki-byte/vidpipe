@@ -13,9 +13,11 @@ An ``Item`` and the buffer in ``Item.data`` have exactly one owner at a time.
 A stage owns an item from the moment ``process`` receives it. Returning an item
 from ``process`` or ``flush`` hands ownership to the executor, which hands it to
 the next stage. If the payload is backed by a pool buffer, ``Item.lease`` is
-set; the stage that consumes the item (does not forward that same buffer) must
-call ``item.release()`` when it no longer reads the data. Releasing twice is a
-no-op, so "release in a finally block" is always safe.
+set. A stage does NOT release its input: after ``process`` returns (and, in
+overlapped mode, after the stage's CUDA stream was synchronised) the executor
+releases the input's lease unless an output item reuses that same lease. This
+guarantees the producer never overwrites a buffer the consumer's queued GPU work
+still reads. Releasing twice is a no-op.
 
 Threading: in sequential mode all stages run on the caller's thread. In
 overlapped mode each stage runs on its own thread and its ``setup``,
@@ -127,3 +129,21 @@ class Source(ABC):
 
     def teardown(self) -> None:  # noqa: B027 - optional hook
         """Release resources. Called once, even after an error."""
+
+
+class TraceSink(Protocol):
+    """Receives trace events. Times are ``time.perf_counter()`` seconds."""
+
+    def complete(
+        self,
+        name: str,
+        cat: str,
+        start_s: float,
+        dur_s: float,
+        tid: str,
+        args: dict[str, Any] | None = None,
+    ) -> None:
+        """Record a finished span."""
+
+    def counter(self, name: str, ts_s: float, values: dict[str, float]) -> None:
+        """Record counter values at a time."""

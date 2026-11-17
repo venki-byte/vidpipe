@@ -7,8 +7,8 @@ read from the source (depth-first), so at most one item is in flight per stage
 and the per-stage times add up to the wall-clock time. This is the mode for
 variants A to D and the mode in which stage timings are easiest to trust.
 
-Overlapped mode is added in Phase 4 (thread and CUDA stream per stage, bounded
-queues). Both modes share the ``Stage`` interface and produce a ``RunStats``.
+Overlapped mode (``vidpipe.pipeline.overlap``): a thread per stage and a bounded
+queue between stages. Both modes share the ``Stage`` interface and produce a ``RunStats``.
 
 Ownership: the executor owns an item only while carrying it from one stage to
 the next. Items returned by the last stage are released by the executor.
@@ -25,9 +25,11 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
-from vidpipe.pipeline.stage import Item, Source, Stage, StageContext
+from vidpipe.pipeline.pool import BufferPool
+from vidpipe.pipeline.queue import QueueStats
+from vidpipe.pipeline.stage import Item, Source, Stage, StageContext, TraceSink
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +80,8 @@ class RunStats:
     started_at: float = 0.0
     cancelled: bool = False
     mode: str = "sequential"
+    queue_wait_s: float = 0.0
+    queue_stats: dict[str, QueueStats] = field(default_factory=dict)
 
     def add(self, name: str, group: str, seconds: float) -> None:
         """Accumulate ``seconds`` against a stage and its group."""
@@ -120,6 +124,9 @@ class Executor:
         clock: StageClock | None = None,
         cancel: threading.Event | None = None,
         on_output: OnOutput | None = None,
+        tracer: TraceSink | None = None,
+        queue_depth: int = 2,
+        pools: Sequence[BufferPool[Any]] = (),
     ) -> None:
         if not stages:
             raise ValueError("a pipeline needs at least one stage after the source.")
@@ -131,6 +138,23 @@ class Executor:
         self.clock: StageClock = clock if clock is not None else WallClock()
         self.cancel = cancel if cancel is not None else threading.Event()
         self.on_output = on_output
+        self.tracer = tracer
+        self.queue_depth = queue_depth
+        self.pools = list(pools)
+
+    def run(self, mode: str = "sequential") -> RunStats:
+        """Run in ``"sequential"`` or ``"overlapped"`` mode."""
+        if mode == "sequential":
+            return self.run_sequential()
+        if mode == "overlapped":
+            return self.run_overlapped()
+        raise ValueError(f"unknown execution mode {mode!r}. Use 'sequential' or 'overlapped'.")
+
+    def run_overlapped(self) -> RunStats:
+        """Run with a thread per stage. See ``vidpipe.pipeline.overlap``."""
+        from vidpipe.pipeline.overlap import run_overlapped
+
+        return run_overlapped(self)
 
     # -- sequential ---------------------------------------------------------
 
@@ -187,12 +211,16 @@ class Executor:
         call: Callable[[], object],
     ) -> list[Item]:
         index = item.index if item is not None else None
+        t_start = time.perf_counter()
         self.clock.start(stage.name, stage.uses_gpu)
         try:
             outs: list[Item] = list(call())  # type: ignore[call-overload]
         except Exception as exc:
             raise PipelineError(stage.name, phase, index) from exc
-        stats.add(stage.name, stage.group, self.clock.stop(stage.name, stage.uses_gpu))
+        seconds = self.clock.stop(stage.name, stage.uses_gpu)
+        stats.add(stage.name, stage.group, seconds)
+        if self.tracer is not None:
+            self.tracer.complete(phase, stage.group, t_start, seconds, stage.name, {"index": index})
         return outs
 
     def _push(self, i: int, item: Item, stats: RunStats) -> None:
@@ -206,7 +234,9 @@ class Executor:
                 item.release()
             return
         stage = self.stages[i]
-        for out in self._timed(stage, "process", item, stats, lambda: stage.process(item)):
+        outs = self._timed(stage, "process", item, stats, lambda: stage.process(item))
+        release_consumed(item, outs)
+        for out in outs:
             self._push(i + 1, out, stats)
 
     @staticmethod
@@ -236,3 +266,14 @@ class Executor:
                 first.__cause__ = first.__cause__ or exc
         if first is not None and failure is None:
             raise first
+
+
+def release_consumed(item: Item, outs: Sequence[Item]) -> None:
+    """Release ``item``'s pool buffer after its stage returned, unless an output reuses it.
+
+    The executor, not the stage, releases consumed inputs: in overlapped mode this
+    happens after the stage's CUDA stream was synchronised, so the producer cannot
+    overwrite a buffer the consumer's queued GPU work still reads.
+    """
+    if item.lease is not None and not any(o.lease is item.lease for o in outs):
+        item.release()
