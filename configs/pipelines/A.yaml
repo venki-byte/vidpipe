@@ -1,0 +1,8 @@
+id: A
+name: cpu_io_naive
+decode: cpu
+preprocess: numpy_f32_pageable
+runner: torch
+precision: fp32
+encode: cpu
+execution: sequential

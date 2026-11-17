@@ -1,0 +1,8 @@
+id: B
+name: cpu_io_tuned
+decode: cpu
+preprocess: torch_u8_pinned
+runner: torch
+precision: fp16
+encode: cpu
+execution: sequential

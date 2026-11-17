@@ -1,0 +1,8 @@
+id: C
+name: gpu_io_ort
+decode: nvdec
+preprocess: torch_gpu
+runner: ort
+precision: fp16
+encode: nvenc
+execution: sequential

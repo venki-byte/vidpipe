@@ -1,0 +1,8 @@
+id: E
+name: gpu_io_trt_overlap
+decode: nvdec
+preprocess: torch_gpu
+runner: trt
+precision: fp16
+encode: nvenc
+execution: overlapped

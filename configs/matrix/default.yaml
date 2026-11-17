@@ -1,0 +1,12 @@
+# Default benchmark matrix (PLAN.md section 7).
+name: default
+pipelines: [A, B, C, D, E]
+workloads:
+  - {model: identity, presets: [p1080]}
+  - {model: srvgg_x4, presets: [p540]}   # add p720 here if it fits the VRAM budget
+input_codecs: [h264, hevc]
+output_codec: hevc
+clips: [testsrc2, mandelbrot]
+runs: 5
+warmup_frames: 60
+measured_frames: 600

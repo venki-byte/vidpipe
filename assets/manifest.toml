@@ -1,0 +1,9 @@
+# Pinned downloads and generated clips. Every file is identified by URL / command and SHA-256.
+# Clip entries are appended by `vidpipe assets make`.
+
+[weights."realesr-general-x4v3"]
+url = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth"
+# Not pinned yet: pin it on the first verified download (`vidpipe assets fetch --pin`).
+sha256 = ""
+license = "BSD-3-Clause"
+filename = "realesr-general-x4v3.pth"

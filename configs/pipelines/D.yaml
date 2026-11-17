@@ -1,0 +1,8 @@
+id: D
+name: gpu_io_trt
+decode: nvdec
+preprocess: torch_gpu
+runner: trt
+precision: fp16
+encode: nvenc
+execution: sequential
