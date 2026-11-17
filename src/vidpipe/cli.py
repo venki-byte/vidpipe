@@ -12,9 +12,12 @@ import logging
 import sys
 import threading
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
+
+if TYPE_CHECKING:
+    from vidpipe.pipeline.build import JobSpec
 
 app = typer.Typer(help="GPU video inference pipeline and benchmark.", no_args_is_help=True)
 assets_app = typer.Typer(help="Test clips and pinned downloads.", no_args_is_help=True)
@@ -133,6 +136,7 @@ def _run_one(
     output: Path,
     max_frames: int | None,
     trace: Path | None,
+    chunk_frames: int | None = None,
 ) -> None:
     from vidpipe.config import load_pipeline_config
     from vidpipe.pipeline.build import JobSpec, run_job
@@ -148,6 +152,9 @@ def _run_one(
     )
     cancel = threading.Event()
     with install_sigint_handler(cancel):
+        if chunk_frames:
+            _run_chunks(spec, chunk_frames, cancel)
+            return
         res = run_job(spec, cancel)
     fps = res.stats.frames_out / res.stats.wall_s if res.stats.wall_s else 0.0
     typer.echo(
@@ -160,6 +167,26 @@ def _run_one(
         typer.echo(f"trace: {trace} (open at https://ui.perfetto.dev)")
 
 
+def _run_chunks(spec: "JobSpec", chunk_frames: int, cancel: threading.Event) -> None:  # noqa: UP037
+    from vidpipe.io.mux import concat_chunks
+    from vidpipe.pipeline.chunked import keyframe_indices, make_chunk_runner, run_chunked
+
+    keys, total = keyframe_indices(spec.input_path)
+    work = spec.output_path.parent / f"{spec.output_path.stem}.chunks"
+    done = run_chunked(
+        spec.input_path,
+        spec.output_path,
+        work,
+        chunk_frames,
+        keys,
+        total,
+        make_chunk_runner(spec, cancel),
+        concat_chunks,
+        {"pipeline": spec.pipeline.id, "model": spec.model},
+    )
+    typer.echo(f"processed {len(done)} chunk(s) this run -> {spec.output_path}")
+
+
 @app.command()
 def run(
     pipeline: Annotated[str, typer.Option("--pipeline", "-p", help="Variant id A-E.")],
@@ -168,10 +195,13 @@ def run(
     output: Annotated[Path, typer.Option("--output", "-o", help="Output video.")],
     max_frames: Annotated[int | None, typer.Option(help="Stop after N frames.")] = None,
     trace: Annotated[Path | None, typer.Option(help="Write a Chrome trace JSON here.")] = None,
+    chunk_frames: Annotated[
+        int | None, typer.Option(help="Process in resumable chunks of about N frames.")
+    ] = None,
 ) -> None:
     """Run one pipeline on one video. Ctrl-C finishes in-flight frames and closes the file."""
     try:
-        _run_one(pipeline, model, input, output, max_frames, trace)
+        _run_one(pipeline, model, input, output, max_frames, trace, chunk_frames)
     except EXPECTED_ERRORS as exc:
         raise fail(exc) from exc
 

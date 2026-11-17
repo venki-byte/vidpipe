@@ -55,6 +55,7 @@ class JobSpec:
     max_frames: int | None = None
     trace_path: Path | None = None
     weights_dir: Path | None = None
+    start_frame: int = 0
 
 
 @dataclass
@@ -142,7 +143,7 @@ def build_pipeline(
         ToNv12Stage(to_nv12_mode, color, device),
         EncodeStage(encoder),
     ]
-    source = DecodeSource(decoder, spec.max_frames)
+    source = DecodeSource(decoder, spec.max_frames, spec.start_frame)
     return source, stages, pools, fallbacks, []
 
 

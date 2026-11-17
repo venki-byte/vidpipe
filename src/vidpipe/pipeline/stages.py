@@ -49,15 +49,18 @@ class DecodeSource(Source):
     name = "decode"
     group = "decode"
 
-    def __init__(self, decoder: Any, max_frames: int | None = None) -> None:
+    def __init__(self, decoder: Any, max_frames: int | None = None, start_frame: int = 0) -> None:
         self.decoder = decoder
         self.max_frames = max_frames
+        self.start_frame = start_frame
 
     def items(self) -> Iterable[Item]:
         """Yield one item per frame, in presentation order."""
         tb = self.decoder.info.time_base
         for n, frame in enumerate(self.decoder.frames()):
-            if self.max_frames is not None and n >= self.max_frames:
+            if n < self.start_frame:
+                continue  # decode-and-discard up to the chunk start (key frame)
+            if self.max_frames is not None and n >= self.start_frame + self.max_frames:
                 return
             yield Item(frame.index, frame.pts, tb, frame.data)
 
