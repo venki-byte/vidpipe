@@ -1,0 +1,110 @@
+"""Muxing: write pre-encoded packets, and join chunk files without re-encoding.
+
+UNTESTED UNTIL PyAV IS INSTALLED: nothing here has run. ``plan_offsets`` is pure and
+unit-tested.
+
+``Muxer`` is for the hardware encoder (NVENC, pending): it receives Annex-B packet
+bytes with the frame's pts/dts and writes them with timestamps preserved.
+``concat_chunks`` copies packets from several files into one, shifting each chunk's
+timestamps so they continue where the previous chunk ended. No decode, no encode.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from fractions import Fraction
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+_CODEC_NAMES = {"hevc": "hevc", "h264": "h264"}
+
+
+def plan_offsets(chunk_durations: Sequence[int]) -> list[int]:
+    """Start offset of each chunk given each chunk's duration in time-base ticks."""
+    offsets, total = [], 0
+    for d in chunk_durations:
+        offsets.append(total)
+        total += d
+    return offsets
+
+
+class Muxer:
+    """Write elementary-stream packets (Annex-B) into a container, keeping timestamps."""
+
+    def __init__(
+        self,
+        path: Path,
+        width: int,
+        height: int,
+        fps: Fraction,
+        time_base: Fraction,
+        codec: str = "hevc",
+        extradata: bytes | None = None,
+    ) -> None:
+        import av
+
+        if codec not in _CODEC_NAMES:
+            raise ValueError(f"unsupported codec {codec!r}. Use 'hevc' or 'h264'.")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._time_base = time_base
+        self._container = av.open(str(path), "w")
+        self._stream = self._container.add_stream(_CODEC_NAMES[codec], rate=fps)
+        self._stream.width, self._stream.height = width, height
+        self._stream.time_base = time_base
+        if extradata:
+            self._stream.codec_context.extradata = extradata
+        self._closed = False
+
+    def write(self, packet_bytes: bytes, pts: int, dts: int | None, is_key: bool) -> None:
+        """Mux one packet. ``dts`` defaults to ``pts`` when the encoder has no B-frames."""
+        import av
+
+        packet = av.Packet(packet_bytes)
+        packet.stream = self._stream
+        packet.pts = pts
+        packet.dts = pts if dts is None else dts
+        packet.time_base = self._time_base
+        packet.is_keyframe = is_key
+        self._container.mux(packet)
+
+    def close(self) -> None:
+        """Finalise the file. Idempotent."""
+        if not self._closed:
+            self._closed = True
+            self._container.close()
+
+
+def concat_chunks(chunk_paths: Sequence[Path], out_path: Path) -> None:
+    """Concatenate chunk files by copying packets (no re-encode). Satisfies ``Concatenator``."""
+    import av
+
+    if not chunk_paths:
+        raise ValueError("concat_chunks needs at least one chunk.")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with av.open(str(chunk_paths[0])) as first:
+        template = first.streams.video[0]
+        out = av.open(str(out_path), "w")
+        out_stream: Any = out.add_stream_from_template(template)
+    offset = 0
+    try:
+        for path in chunk_paths:
+            last_end = 0
+            with av.open(str(path)) as chunk:
+                stream = chunk.streams.video[0]
+                if Fraction(stream.time_base) != Fraction(out_stream.time_base):
+                    log.warning("chunk %s has a different time base; timestamps may drift", path)
+                for packet in chunk.demux(stream):
+                    if packet.pts is None or packet.dts is None:
+                        continue  # flush packet
+                    end = packet.pts + (packet.duration or 0)
+                    last_end = max(last_end, end)
+                    packet.pts += offset
+                    packet.dts += offset
+                    packet.stream = out_stream
+                    out.mux(packet)
+            offset += last_end
+    finally:
+        out.close()
