@@ -3,7 +3,7 @@
 Last updated: 2026-11-17
 
 ## Where the work stands
-Everything that needs no large download is written, tested and committed. 346 CPU tests and 10 GPU tests pass; `ruff` and strict `mypy` are clean. Stress scenarios pass 50 consecutive repetitions.
+Everything that needs no large download is written, tested and committed. 373 tests pass (4 skipped pending `av`/`onnx`), coverage 84%; `ruff` and strict `mypy` are clean. Stress scenarios pass 50 consecutive repetitions.
 
 | Phase | State |
 | --- | --- |
