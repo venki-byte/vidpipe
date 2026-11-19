@@ -1,17 +1,18 @@
 """ONNX export with dynamic height and width, and verification helpers.
 
 Signature of ``torch.onnx.export`` checked against the installed torch 2.14.1
-(``dynamo``, ``dynamic_axes``, ``opset_version`` exist). The export itself is UNTESTED:
-``onnx`` is not installed here, so nothing has been exported or verified yet. The legacy
+(``dynamo``, ``dynamic_axes``, ``opset_version`` exist). Tested with onnx 1.23.2 and
+onnxruntime 1.32.0 (``tests/unit/test_weights_fetch_export.py``). The legacy
 exporter (``dynamo=False``) is used because it takes ``dynamic_axes`` directly; revisit
 if it is removed.
 
-``verify_onnx`` needs onnxruntime (pending install). ``operator_list`` needs onnx.
+``verify_onnx`` needs onnxruntime. ``operator_list`` needs onnx.
 """
 
 from __future__ import annotations
 
 import logging
+import warnings
 from collections import Counter
 from pathlib import Path
 
@@ -31,31 +32,52 @@ def export_onnx(
     width: int,
     dynamic: bool = True,
     opset: int = DEFAULT_OPSET,
+    dtype: torch.dtype = torch.float32,
 ) -> Path:
-    """Export ``model`` (FP32, CPU) to ``path`` with example input ``(1, 3, H, W)``.
+    """Export ``model`` to ``path`` with example input ``(1, 3, H, W)`` of ``dtype``.
 
     With ``dynamic`` the batch, height and width axes are symbolic so one file serves
     every resolution (the TensorRT optimisation profile pins the ranges later).
+    ``dtype=torch.float16`` exports a half-precision graph (traced on CUDA, since CPU
+    half convolutions are unsupported): TensorRT 11 takes precision from the network's
+    types, so FP16 inference needs an FP16 ONNX file. The model passed in is not modified.
     """
+    import copy
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    example = torch.zeros(1, 3, height, width, dtype=torch.float32)
+    device = "cuda" if dtype == torch.float16 else "cpu"
+    net = copy.deepcopy(model).to(device=device, dtype=dtype).eval()
+    example = torch.zeros(1, 3, height, width, dtype=dtype, device=device)
     axes = (
         {INPUT_NAME: {0: "n", 2: "h", 3: "w"}, OUTPUT_NAME: {0: "n", 2: "H", 3: "W"}}
         if dynamic
         else None
     )
-    torch.onnx.export(
-        model.eval().cpu().float(),
-        (example,),
-        str(path),
-        input_names=[INPUT_NAME],
-        output_names=[OUTPUT_NAME],
-        dynamic_axes=axes,
-        opset_version=opset,
-        dynamo=False,
-    )
-    log.info("exported %s (opset %d, dynamic=%s)", path, opset, dynamic)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)  # legacy exporter, see module docstring
+        torch.onnx.export(
+            net,
+            (example,),
+            str(path),
+            input_names=[INPUT_NAME],
+            output_names=[OUTPUT_NAME],
+            dynamic_axes=axes,
+            opset_version=opset,
+            dynamo=False,
+        )
+    log.info("exported %s (opset %d, dynamic=%s, %s)", path, opset, dynamic, dtype)
     return path
+
+
+def model_fingerprint(model: nn.Module) -> str:
+    """Short SHA-256 of a model's class name and all parameter bytes (cache key part)."""
+    import hashlib
+
+    digest = hashlib.sha256(type(model).__name__.encode())
+    for name, tensor in sorted(model.state_dict().items()):
+        digest.update(name.encode())
+        digest.update(tensor.detach().cpu().float().numpy().tobytes())
+    return digest.hexdigest()[:16]
 
 
 def operator_list(path: Path) -> dict[str, int]:
