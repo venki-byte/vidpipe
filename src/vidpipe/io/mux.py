@@ -87,6 +87,17 @@ class Muxer:
             self._container.close()
 
 
+def _first_pts(path: Path) -> int:
+    """Presentation timestamp of the first displayed frame of a chunk (the smallest pts)."""
+    import av
+
+    with av.open(str(path)) as chunk:
+        values = [p.pts for p in chunk.demux(chunk.streams.video[0]) if p.pts is not None]
+    if not values:
+        raise ValueError(f"chunk {path} has no packets.")
+    return int(min(values))
+
+
 def concat_chunks(chunk_paths: Sequence[Path], out_path: Path) -> None:
     """Concatenate chunk files by copying packets (no re-encode). Satisfies ``Concatenator``."""
     import av
@@ -98,10 +109,14 @@ def concat_chunks(chunk_paths: Sequence[Path], out_path: Path) -> None:
         template = first.streams.video[0]
         out = av.open(str(out_path), "w")
         out_stream: Any = out.add_stream_from_template(template)
-    offset = 0
+    prev_end = 0  # end of everything written so far, in output ticks
     try:
         for path in chunk_paths:
-            last_end = 0
+            first_pts = _first_pts(path)
+            # Chunks produced by this project already carry absolute timestamps: shift only
+            # if the chunk would otherwise overlap what came before (chunks that restart at 0).
+            offset = max(0, prev_end - first_pts)
+            last_end = prev_end
             with av.open(str(path)) as chunk:
                 stream = chunk.streams.video[0]
                 if Fraction(stream.time_base) != Fraction(out_stream.time_base):
@@ -109,12 +124,11 @@ def concat_chunks(chunk_paths: Sequence[Path], out_path: Path) -> None:
                 for packet in chunk.demux(stream):
                     if packet.pts is None or packet.dts is None:
                         continue  # flush packet
-                    end = packet.pts + (packet.duration or 0)
-                    last_end = max(last_end, end)
                     packet.pts += offset
                     packet.dts += offset
+                    last_end = max(last_end, packet.pts + (packet.duration or 0))
                     packet.stream = out_stream
                     out.mux(packet)
-            offset += last_end
+            prev_end = last_end
     finally:
         out.close()
