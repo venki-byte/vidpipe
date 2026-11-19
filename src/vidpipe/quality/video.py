@@ -38,11 +38,19 @@ class VideoComparison:
     frames_compared: int
 
 
-def compare_videos(ref: Path, out: Path, stride: int = 10) -> VideoComparison:
-    """Compare ``out`` against ``ref`` (same resolution expected)."""
+def compare_videos(
+    ref: Path, out: Path, stride: int = 10, max_frames: int | None = None
+) -> VideoComparison:
+    """Compare ``out`` against ``ref`` (same resolution expected).
+
+    With ``max_frames`` only the first N frames of ``ref`` are the reference (for a job that
+    was limited with ``--max-frames``).
+    """
     from vidpipe.io.decode import CpuDecoder, read_all_times
 
     t_ref, t_out = read_all_times(ref), read_all_times(out)
+    if max_frames is not None:
+        t_ref = t_ref[:max_frames]
     count = check_frame_count(len(t_ref), len(t_out))
     ts_equal = check_timestamps_equal(t_ref, t_out)
     mono = check_timestamps_monotonic(t_out)
@@ -51,6 +59,8 @@ def compare_videos(ref: Path, out: Path, stride: int = 10) -> VideoComparison:
     try:
         peak = float((1 << dr.info.bit_depth) - 1) * (64.0 if dr.info.bit_depth == 10 else 1.0)
         for i, (a, b) in enumerate(zip(dr.frames(), do.frames(), strict=False)):
+            if max_frames is not None and i >= max_frames:
+                break
             if i % stride:
                 continue
             h = a.data.shape[0] * 2 // 3
