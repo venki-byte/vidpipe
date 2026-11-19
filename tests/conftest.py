@@ -7,7 +7,13 @@ forgets ``-m "not gpu"``, so the CPU suite can never fail for lack of a GPU.
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
+
+with contextlib.suppress(ImportError):
+    # torch must be imported before PyNvVideoCodec: its bundled cudart64_12.dll otherwise wins
+    import torch  # noqa: F401  (see docs/versions.md)
 
 
 def _cuda_available() -> bool:

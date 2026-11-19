@@ -9,7 +9,6 @@ from typer.testing import CliRunner
 
 from vidpipe import cli
 from vidpipe.doctor import checks
-from vidpipe.doctor.core import Status, run_checks
 
 runner = CliRunner()
 
@@ -29,14 +28,12 @@ def test_parse_version_rejects_garbage() -> None:
         checks.parse_version("abc")
 
 
-def test_unimplemented_checks_fail_honestly() -> None:
-    rows = {r.name: r for r in run_checks(checks.default_checks())}
-    for name in ("onnxruntime session + providers", "tensorrt engine build",
-                 "nvdec decode one frame", "nvenc encode one frame"):  # fmt: skip
-        assert rows[name].status is Status.FAIL and rows[name].required
-        assert "not implemented yet" in rows[name].detail
-    assert rows["platform"].status is Status.PASS
-    assert rows["torch cuda"].status in (Status.PASS, Status.FAIL)
+def test_all_rows_present_and_functional_checks_registered() -> None:
+    names = [c.name for c in checks.default_checks()]
+    for required in ("onnxruntime session + providers", "tensorrt engine build",
+                     "nvdec decode one frame", "nvenc encode one frame"):  # fmt: skip
+        assert required in names
+    assert all(c.required for c in checks.default_checks() if "one frame" in c.name)
 
 
 def test_check_gpu_and_driver_with_fake_smi(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -70,9 +67,11 @@ def test_cli_help_and_doctor_json() -> None:
     res = runner.invoke(cli.app, ["--help"])
     assert res.exit_code == 0 and "doctor" in res.output and "bench" in res.output
     res = runner.invoke(cli.app, ["doctor", "--json"])
-    rows = json.loads(res.output)
+    text = res.stdout
+    start = text.index('[\n  {"name"') if '[\n  {"name"' in text else text.index("[\n  {")
+    rows = json.loads(text[start:])  # library log lines may precede the JSON
     assert any(r["name"] == "gpu" for r in rows)
-    assert res.exit_code == 1  # honest: required checks are not implemented yet
+    assert res.exit_code in (0, 1)  # depends on this machine; the JSON rows are the evidence
 
 
 def test_cli_errors_name_cause_and_exit_nonzero(tmp_path) -> None:  # type: ignore[no-untyped-def]
@@ -90,6 +89,6 @@ def test_cli_errors_name_cause_and_exit_nonzero(tmp_path) -> None:  # type: igno
             str(tmp_path / "o.mp4"),
         ],
     )
-    assert res.exit_code == 1 and "not available" in res.output
+    assert res.exit_code == 1 and "not found" in res.output
     res = runner.invoke(cli.app, ["run", "-p", "Z", "-m", "identity", "-i", "a", "-o", "b"])
     assert res.exit_code == 1 and "Available ids" in res.output

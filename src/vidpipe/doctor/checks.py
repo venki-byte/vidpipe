@@ -1,10 +1,9 @@
 """The checks behind ``vidpipe doctor``. Each one tests, never assumes.
 
-Four checks demanded by PLAN.md Phase 0 cannot be written yet because the libraries
-are not installed and their APIs must be verified first (CLAUDE.md): an ONNX Runtime
-session with its active providers, a TensorRT engine build, one NVDEC frame and one
-NVENC frame. They are registered as required rows that FAIL with an honest message, so
-``vidpipe doctor`` reports NOT OK until they are implemented. No fake passes.
+The four functional checks demanded by PLAN.md Phase 0 really run the thing: an ONNX
+Runtime session with its active provider asserted, a TensorRT engine build and run, one
+NVDEC frame decoded and one NVENC frame encoded. A library that imports but cannot work
+fails its row; nothing is assumed from an import succeeding.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ import platform
 import shutil
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 from vidpipe.doctor.core import Check, CheckWarning
 from vidpipe.obs.env import package_version, query_gpu
@@ -109,13 +109,108 @@ def check_ffmpeg() -> str:
 def check_pyav() -> str:
     """PyAV with libx264, libx265 and the testsrc2 filter."""
     import av
+    import av.filter
 
     missing = [c for c in ("libx264", "libx265") if c not in av.codecs_available]
     if missing:
         raise RuntimeError(f"PyAV build lacks encoders: {missing}")
-    if "testsrc2" not in av.filters_available:
+    if "testsrc2" not in av.filter.filters_available:
         raise RuntimeError("PyAV build lacks the testsrc2 filter")
     return f"PyAV {av.__version__} with libx264, libx265, testsrc2"
+
+
+def check_ort_session() -> str:
+    """Create an ONNX Runtime session on a tiny model and assert CUDAExecutionProvider is first."""
+    import tempfile
+
+    import torch
+
+    from vidpipe.models.identity import Identity
+    from vidpipe.runners.ort_runner import OrtRunner
+
+    with tempfile.TemporaryDirectory() as tmp:
+        runner = OrtRunner(Identity(), "fp16", onnx_dir=Path(tmp))
+        runner.load(32, 32)  # raises if the CUDA provider is not active
+        x = torch.rand(1, 3, 32, 32, device="cuda", dtype=torch.float16)
+        ok = bool(torch.equal(runner.infer(x), x))
+        providers = runner.providers()
+        runner.close()
+    if not ok:
+        raise RuntimeError("ONNX Runtime identity model changed its input")
+    return f"providers {providers}"
+
+
+def check_trt_engine() -> str:
+    """Build a trivial TensorRT engine (identity model, 32x32) and run it."""
+    import tempfile
+
+    import torch
+
+    from vidpipe.models.identity import Identity
+    from vidpipe.runners.trt_runner import TrtRunner
+
+    with tempfile.TemporaryDirectory() as tmp:
+        runner = TrtRunner(Identity(), "fp16", cache_dir=Path(tmp), workspace_mb=256)
+        runner.load(32, 32)
+        x = torch.rand(1, 3, 32, 32, device="cuda", dtype=torch.float16)
+        ok = bool(torch.equal(runner.infer(x), x))
+        build = runner.build_seconds
+        runner.close()
+    if not ok:
+        raise RuntimeError("TensorRT identity engine changed its input")
+    return f"engine built in {build:.1f} s and ran"
+
+
+def _tiny_clip(path: Path) -> None:
+    from fractions import Fraction
+
+    import numpy as np
+
+    from vidpipe.io.encode import CpuEncoder
+
+    enc = CpuEncoder(path, 256, 144, Fraction(30), Fraction(1, 15360), codec="h264", crf=20)
+    frame = np.full((144 * 3 // 2, 256), 128, dtype=np.uint8)
+    for i in range(4):
+        enc.encode(frame, i * 512)
+    enc.close()
+
+
+def check_nvdec() -> str:
+    """Decode one frame on NVDEC and check it landed on the GPU with the right shape."""
+    import tempfile
+
+    from vidpipe.io.nvcodec import NvDecoder
+
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = Path(tmp) / "t.mp4"
+        _tiny_clip(clip)
+        dec = NvDecoder(clip)
+        frame = next(iter(dec.frames()))
+        dec.close()
+    if not frame.data.is_cuda or tuple(frame.data.shape) != (144 * 3 // 2, 256):
+        raise RuntimeError(f"unexpected NVDEC output {frame.data.device} {tuple(frame.data.shape)}")
+    return f"decoded a {frame.data.shape[1]}x{frame.data.shape[0] * 2 // 3} frame on {frame.data.device}"
+
+
+def check_nvenc() -> str:
+    """Encode one frame on NVENC and read the file back."""
+    import tempfile
+    from fractions import Fraction
+
+    import torch
+
+    from vidpipe.io.decode import read_all_times
+    from vidpipe.io.nvcodec import NvEncoder
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "e.mp4"
+        enc = NvEncoder(out, 256, 144, Fraction(30), Fraction(1, 15360), codec="hevc")
+        enc.encode(torch.full((144 * 3 // 2, 256), 128, dtype=torch.uint8, device="cuda"), 0)
+        enc.close()
+        n = len(read_all_times(out))
+    if n != 1:
+        raise RuntimeError(f"NVENC wrote {n} frames, expected 1")
+    return "encoded 1 frame to HEVC on NVENC"
 
 
 def package_check(dist: str, *alts: str) -> Callable[[], str]:
@@ -126,18 +221,6 @@ def package_check(dist: str, *alts: str) -> Callable[[], str]:
         if v is None:
             raise RuntimeError(f"{dist} is not installed")
         return f"{dist} {v}"
-
-    return run
-
-
-def not_implemented(what: str, library: str) -> Callable[[], str]:
-    """A required check that fails honestly until its library is installed and verified."""
-
-    def run() -> str:
-        raise RuntimeError(
-            f"not implemented yet: {what} needs {library} installed so its API can be "
-            "verified first (see pending.md)"
-        )
 
     return run
 
@@ -159,8 +242,8 @@ def default_checks() -> list[Check]:
         Check("pkg PyNvVideoCodec", package_check("PyNvVideoCodec"), pip + "; fallback: PyAV hardware decode, then CPU", required=False),
         Check("pkg cupy", package_check("cupy-cuda12x", "cupy"), pip + "; fallback: PyTorch-op colour conversion", required=False),
         Check("pkg nvidia-ml-py", package_check("nvidia-ml-py"), "pip install nvidia-ml-py; fallback: nvidia-smi sampling", required=False),
-        Check("onnxruntime session + providers", not_implemented("creating an ORT session", "onnxruntime-gpu"), pip),
-        Check("tensorrt engine build", not_implemented("building a trivial engine", "tensorrt-cu12"), pip),
-        Check("nvdec decode one frame", not_implemented("decoding a frame on NVDEC", "PyNvVideoCodec"), pip),
-        Check("nvenc encode one frame", not_implemented("encoding a frame on NVENC", "PyNvVideoCodec"), pip),
+        Check("onnxruntime session + providers", check_ort_session, "pip install 'onnxruntime-gpu[cuda,cudnn]'; see docs/versions.md"),
+        Check("tensorrt engine build", check_trt_engine, "pip install tensorrt-cu12"),
+        Check("nvdec decode one frame", check_nvdec, "pip install PyNvVideoCodec; update the driver"),
+        Check("nvenc encode one frame", check_nvenc, "pip install PyNvVideoCodec; update the driver"),
     ]  # fmt: skip
