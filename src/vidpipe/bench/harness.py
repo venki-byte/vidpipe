@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from vidpipe import cuda_setup
 from vidpipe.bench.matrix import MatrixConfig, RunSpec, schedule
 from vidpipe.bench.schema import (
     Environment,
@@ -155,6 +156,7 @@ class Harness:
             notes={
                 "stage_ms_basis": STAGE_MS_BASIS,
                 "mode": stats.mode,
+                "sync_mode": cuda_setup.APPLIED_MODE,
                 "throttle_reasons": throttle_names(getattr(tel, "throttle_bits", 0)),
             },
         )

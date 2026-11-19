@@ -23,6 +23,7 @@ from typing import Any
 
 import torch
 
+from vidpipe import cuda_setup
 from vidpipe.bench.schema import (
     Quality,
     ResultsFile,
@@ -159,6 +160,7 @@ def run_model_only(
                     quality=Quality(psnr_vs_reference_db=None if db == float("inf") else db),
                     notes={
                         "mode": "model_only",
+                        "sync_mode": cuda_setup.APPLIED_MODE,
                         "psnr_basis": "vs torch fp32, peak 1.0",
                         "throttle_reasons": throttle_names(tel.throttle_bits),
                     },

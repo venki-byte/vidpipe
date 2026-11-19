@@ -129,6 +129,13 @@ def export(
         raise fail(exc) from exc
 
 
+def _prepare_cuda() -> None:
+    """Apply the CUDA sync mode (blocking by default) before any CUDA context exists."""
+    from vidpipe.cuda_setup import apply_sync_mode
+
+    log.info("CUDA sync mode: %s", apply_sync_mode())
+
+
 def _run_one(
     pipeline: str,
     model: str,
@@ -142,6 +149,7 @@ def _run_one(
     from vidpipe.pipeline.build import JobSpec, run_job
     from vidpipe.pipeline.overlap import install_sigint_handler
 
+    _prepare_cuda()
     spec = JobSpec(
         load_pipeline_config(pipeline),
         model,
@@ -243,6 +251,7 @@ def bench(
     try:
         if on_mains_power() is False:
             raise RuntimeError("running on battery; plug in the charger before benchmarking.")
+        _prepare_cuda()
         m = load_matrix(matrix)
         configs = expand(
             m, pipelines.split(",") if pipelines else None, models.split(",") if models else None
@@ -291,6 +300,7 @@ def bench_model(
     try:
         if on_mains_power() is False:
             raise RuntimeError("running on battery; plug in the charger before benchmarking.")
+        _prepare_cuda()
         path = run_model_only(
             model, preset, precision, tuple(runners.split(",")), runs, iters,
             lambda: NvmlSampler(0.25), capture_environment, repo_root() / "results",
