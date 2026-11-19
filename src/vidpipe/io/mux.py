@@ -43,6 +43,8 @@ class Muxer:
         time_base: Fraction,
         codec: str = "hevc",
         extradata: bytes | None = None,
+        color_matrix: str = "bt709",
+        color_range: str = "limited",
     ) -> None:
         import av
 
@@ -54,8 +56,16 @@ class Muxer:
         self._stream = self._container.add_stream(_CODEC_NAMES[codec], rate=fps)
         self._stream.width, self._stream.height = width, height
         self._stream.time_base = time_base
+        # PyAV opens an (unused) encoder context for this stream; keep its logging quiet.
+        self._stream.options = {"x265-params": "log-level=none"} if codec == "hevc" else {}
         if extradata:
             self._stream.codec_context.extradata = extradata
+        try:  # container-level colour tags (the hardware encoder does not write VUI tags)
+            ctx = self._stream.codec_context
+            ctx.colorspace = {"bt709": 1, "bt601": 6}[color_matrix]
+            ctx.color_range = {"limited": 1, "full": 2}[color_range]
+        except Exception as exc:
+            log.warning("could not set colour tags: %s", exc)
         self._closed = False
 
     def write(self, packet_bytes: bytes, pts: int, dts: int | None, is_key: bool) -> None:
