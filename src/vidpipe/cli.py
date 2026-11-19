@@ -272,6 +272,34 @@ def _free_gpu_memory() -> None:
         torch.cuda.empty_cache()
 
 
+@app.command("bench-model")
+def bench_model(
+    model: Annotated[str, typer.Option(help="identity or srvgg_x4.")] = "srvgg_x4",
+    preset: Annotated[str, typer.Option(help="p540, p720 or p1080.")] = "p540",
+    precision: Annotated[str, typer.Option(help="fp16 or fp32.")] = "fp16",
+    runners: Annotated[str, typer.Option(help="Comma-separated: torch,ort,trt.")] = "torch,ort,trt",
+    runs: Annotated[int, typer.Option(help="Interleaved runs per runner.")] = 5,
+    iters: Annotated[int, typer.Option(help="Timed inferences per run.")] = 200,
+) -> None:
+    """Model-only ceiling FPS per runner (no I/O). Writes a results JSON into results/."""
+    from vidpipe.bench.model_only import run_model_only
+    from vidpipe.config import repo_root
+    from vidpipe.obs.env import capture_environment
+    from vidpipe.obs.nvml import NvmlSampler
+    from vidpipe.obs.power import on_mains_power
+
+    try:
+        if on_mains_power() is False:
+            raise RuntimeError("running on battery; plug in the charger before benchmarking.")
+        path = run_model_only(
+            model, preset, precision, tuple(runners.split(",")), runs, iters,
+            lambda: NvmlSampler(0.25), capture_environment, repo_root() / "results",
+        )  # fmt: skip
+        typer.echo(str(path))
+    except EXPECTED_ERRORS as exc:
+        raise fail(exc) from exc
+
+
 @app.command()
 def report() -> None:
     """Regenerate the README results block (and charts) from results/*.json."""

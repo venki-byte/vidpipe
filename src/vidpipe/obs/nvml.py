@@ -16,6 +16,7 @@ throttled if any power-cap or thermal-slowdown bit was set in any sample. Idle
 
 from __future__ import annotations
 
+import functools
 import logging
 import subprocess
 import threading
@@ -142,8 +143,23 @@ class Telemetry:
     enc_util_mean: float | None = None
     mem_used_max_mb: int | None = None
     throttled: bool | None = None
+    throttle_bits: int = 0
     series: dict[str, list[float]] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
+
+
+THROTTLE_NAMES = {
+    THROTTLE_SW_POWER_CAP: "sw_power_cap",
+    THROTTLE_HW_SLOWDOWN: "hw_slowdown",
+    THROTTLE_SW_THERMAL: "sw_thermal",
+    THROTTLE_HW_THERMAL: "hw_thermal",
+    THROTTLE_HW_POWER_BRAKE: "hw_power_brake",
+}
+
+
+def throttle_names(bits: int) -> str:
+    """Comma-separated names of the throttle-reason bits set in ``bits`` (empty if none)."""
+    return ",".join(name for bit, name in THROTTLE_NAMES.items() if bits & bit)
 
 
 def _mean(xs: list[float]) -> float | None:
@@ -164,6 +180,7 @@ def summarize_series(series: dict[str, list[float]], masks: list[float]) -> Tele
         enc_util_mean=_mean(series["enc_util"]),
         mem_used_max_mb=int(max(series["mem_used_mb"])),
         throttled=any(int(m) & THROTTLE_MASK for m in masks),
+        throttle_bits=functools.reduce(lambda a, m: a | (int(m) & THROTTLE_MASK), masks, 0),
         series=series,
     )
 

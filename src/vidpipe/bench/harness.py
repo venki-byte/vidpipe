@@ -34,6 +34,7 @@ from vidpipe.bench.schema import (
 )
 from vidpipe.bench.stats import frame_time_stats
 from vidpipe.config import clip_filename, load_pipeline_config
+from vidpipe.obs.nvml import throttle_names
 
 log = logging.getLogger(__name__)
 
@@ -151,7 +152,11 @@ class Harness:
             throttled=tel.throttled,
             fallbacks=list(job.fallbacks),
             quality=quality,
-            notes={"stage_ms_basis": STAGE_MS_BASIS, "mode": stats.mode},
+            notes={
+                "stage_ms_basis": STAGE_MS_BASIS,
+                "mode": stats.mode,
+                "throttle_reasons": throttle_names(getattr(tel, "throttle_bits", 0)),
+            },
         )
 
     def run(self, matrix: MatrixConfig, configs: list[RunSpec], runs: int | None = None) -> Path:

@@ -6,13 +6,14 @@ catch that class of bug. Each returns a ``CheckOutcome`` rather than raising,
 so a test or a benchmark can report every problem at once.
 
 Device: CPU. Inputs are sequences of Python ints (presentation timestamps in
-the stream's time base). Ownership: inputs are never modified.
+the stream's time base, or exact Fractions of seconds). Ownership: inputs are never modified.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ def check_frame_count(expected: int, actual: int) -> CheckOutcome:
     return CheckOutcome(False, f"expected {expected} frames, got {actual} ({hint})")
 
 
-def check_timestamps_monotonic(pts: Sequence[int]) -> CheckOutcome:
+def check_timestamps_monotonic(pts: Sequence[int | Fraction]) -> CheckOutcome:
     """Presentation timestamps must be strictly increasing."""
     for i in range(1, len(pts)):
         if pts[i] <= pts[i - 1]:
@@ -50,7 +51,9 @@ def check_timestamps_monotonic(pts: Sequence[int]) -> CheckOutcome:
     return CheckOutcome(True, f"{len(pts)} timestamps strictly increasing")
 
 
-def check_timestamps_equal(expected: Sequence[int], actual: Sequence[int]) -> CheckOutcome:
+def check_timestamps_equal(
+    expected: Sequence[int | Fraction], actual: Sequence[int | Fraction]
+) -> CheckOutcome:
     """Every output timestamp must equal the input timestamp of the same frame."""
     if len(expected) != len(actual):
         return CheckOutcome(
