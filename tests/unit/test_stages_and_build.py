@@ -122,12 +122,23 @@ def test_mode_validation() -> None:
         ToNv12Stage("nope", SPEC, "cpu")
 
 
-@pytest.mark.parametrize("pid", ["C", "D", "E"])
-def test_gpu_variants_fail_loudly_not_silently(pid: str, tmp_path: Path) -> None:
-    spec = JobSpec(load_pipeline_config(pid), "identity", tmp_path / "in.mp4", tmp_path / "o.mp4")
-    with pytest.raises(NotAvailableError, match=r"pending.md") as e:
+def test_unbuildable_configs_fail_loudly_not_silently(tmp_path: Path) -> None:
+    cfg = load_pipeline_config("D").model_copy(update={"preprocess": "kernel_gpu"})
+    spec = JobSpec(cfg, "identity", tmp_path / "in.mp4", tmp_path / "o.mp4")
+    with pytest.raises(NotAvailableError, match="fused CuPy kernel"):
         build_pipeline(spec)
-    assert "NVDEC" in str(e.value) and "NVENC" in str(e.value)
+    bad = load_pipeline_config("D").model_copy(update={"preprocess": "numpy_f32_pageable"})
+    with pytest.raises(NotAvailableError, match="cannot follow NVDEC"):
+        build_pipeline(JobSpec(bad, "identity", tmp_path / "in.mp4", tmp_path / "o.mp4"))
+
+
+@pytest.mark.parametrize("pid", ["C", "D", "E"])
+def test_gpu_variants_name_the_missing_clip(pid: str, tmp_path: Path) -> None:
+    if not torch.cuda.is_available():
+        pytest.skip("needs CUDA")
+    spec = JobSpec(load_pipeline_config(pid), "identity", tmp_path / "in.mp4", tmp_path / "o.mp4")
+    with pytest.raises(FileNotFoundError, match="vidpipe assets make"):
+        build_pipeline(spec)
 
 
 def test_missing_input_clip_names_the_fix(tmp_path: Path) -> None:

@@ -71,21 +71,29 @@ class JobResult:
 
 
 def _require_available(cfg: PipelineConfig) -> None:
+    """Fail loudly if a configured component cannot be used (no silent substitution)."""
     missing = []
-    if cfg.decode != "cpu":
-        missing.append("NVDEC decode (needs PyNvVideoCodec, not installed/verified)")
-    if cfg.encode != "cpu":
-        missing.append("NVENC encode (needs PyNvVideoCodec, not installed/verified)")
-    if cfg.runner != "torch":
-        missing.append(f"{cfg.runner} runner (needs onnxruntime-gpu / tensorrt, not installed)")
     if cfg.preprocess == "kernel_gpu":
-        missing.append("fused CuPy kernel (needs cupy, not installed)")
+        missing.append("fused CuPy kernel (not implemented)")
+    if cfg.decode == "nvdec" and cfg.preprocess in ("numpy_f32_pageable", "torch_u8_pinned"):
+        missing.append("preprocess mode that expects CPU frames cannot follow NVDEC")
     if missing:
         raise NotAvailableError(
-            f"pipeline {cfg.id} ({cfg.name}) needs components that are not available: "
-            + "; ".join(missing)
-            + ". See pending.md. Variants A and B run without them."
+            f"pipeline {cfg.id} ({cfg.name}) cannot be built: " + "; ".join(missing) + "."
         )
+
+
+def _make_runner(cfg: PipelineConfig, model: Any, fallbacks: list[str], device: str) -> Any:
+    """Construct the configured runner; its own errors (missing library, no CUDA provider) propagate."""
+    if cfg.runner == "torch":
+        return TorchRunner(model, cfg.precision, device, fallbacks)
+    if cfg.runner == "ort":
+        from vidpipe.runners.ort_runner import OrtRunner
+
+        return OrtRunner(model, cfg.precision, fallbacks=fallbacks)
+    from vidpipe.runners.trt_runner import TrtRunner
+
+    return TrtRunner(model, cfg.precision, fallbacks=fallbacks)
 
 
 def build_pipeline(
@@ -100,28 +108,37 @@ def build_pipeline(
     if not torch.cuda.is_available():
         raise NotAvailableError("CUDA is not available to PyTorch; run `vidpipe doctor`.")
     device = "cuda"
-    decoder = CpuDecoder(spec.input_path)
+    gpu_io = cfg.decode == "nvdec"
+    if gpu_io:
+        from vidpipe.io.nvcodec import NvDecoder
+
+        decoder: Any = NvDecoder(spec.input_path)
+    else:
+        decoder = CpuDecoder(spec.input_path)
     info = decoder.info
     color, assumptions = resolve_color_spec(
         info.color_matrix, info.color_range, info.height, info.bit_depth
     )
     model, fallbacks = build_model(spec.model, spec.weights_dir)
     fallbacks = [*fallbacks, *assumptions]
-    runner = TorchRunner(model, cfg.precision, device, fallbacks)
+    runner = _make_runner(cfg, model, fallbacks, device)
     runner.load(info.height, info.width)
     out_h, out_w = info.height * runner.upscale, info.width * runner.upscale
-    encoder = CpuEncoder(
-        spec.output_path,
-        out_w,
-        out_h,
-        info.fps,
-        info.time_base,
+    enc_args = dict(
         codec=cfg.output_codec,
         preset=cfg.encoder_preset,
         bit_depth=info.bit_depth,
         color_matrix=color.matrix.value,
         color_range=color.range.value,
     )
+    if cfg.encode == "nvenc":
+        from vidpipe.io.nvcodec import NvEncoder
+
+        encoder: Any = NvEncoder(
+            spec.output_path, out_w, out_h, info.fps, info.time_base, **enc_args
+        )
+    else:
+        encoder = CpuEncoder(spec.output_path, out_w, out_h, info.fps, info.time_base, **enc_args)
     dtype = dtype_for(cfg.precision)
     rgb_pool = infer_pool = None
     pools: list[BufferPool[Any]] = []
@@ -136,12 +153,15 @@ def build_pipeline(
             lambda: torch.empty(1, 3, out_h, out_w, dtype=dtype, device=device), n, "infer"
         )
         pools = [rgb_pool, infer_pool]
-    to_nv12_mode = "numpy" if cfg.preprocess == "numpy_f32_pageable" else "torch_download"
+    if cfg.encode == "nvenc":
+        to_nv12_mode = "torch_gpu"
+    else:
+        to_nv12_mode = "numpy" if cfg.preprocess == "numpy_f32_pageable" else "torch_download"
     stages: list[Stage] = [
         ToRgbStage(cfg.preprocess, color, dtype, device, rgb_pool),
         InferStage(runner, infer_pool),
         ToNv12Stage(to_nv12_mode, color, device),
-        EncodeStage(encoder),
+        EncodeStage(encoder, gpu=cfg.encode == "nvenc"),
     ]
     source = DecodeSource(decoder, spec.max_frames, spec.start_frame)
     return source, stages, pools, fallbacks, []
