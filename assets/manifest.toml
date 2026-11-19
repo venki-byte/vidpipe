@@ -1,9 +1,293 @@
-# Pinned downloads and generated clips. Every file is identified by URL / command and SHA-256.
-# Clip entries are appended by `vidpipe assets make`.
+# Pinned downloads and generated clips. Every file is identified by URL / parameters and SHA-256.
+# Clip entries are written by `vidpipe assets make`.
 
 [weights."realesr-general-x4v3"]
 url = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth"
-# Not pinned yet: pin it on the first verified download (`vidpipe assets fetch --pin`).
-sha256 = ""
+sha256 = "8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292"
 license = "BSD-3-Clause"
 filename = "realesr-general-x4v3.pth"
+
+[clips."mandelbrot_p1080_h264.mp4"]
+sha256 = "0db69b18c77220b669d051cd5ce7680a0f7784dbfb713a2cffb3b3f2069cc674"
+source = "mandelbrot"
+width = 1920
+height = 1080
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i mandelbrot=size=1920x1080:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."mandelbrot_p1080_hevc.mp4"]
+sha256 = "0fabb919f0908135f125a0f227b391a29dc5a0fd97c7344ac8c4158ed3906904"
+source = "mandelbrot"
+width = 1920
+height = 1080
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i mandelbrot=size=1920x1080:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."mandelbrot_p540_h264.mp4"]
+sha256 = "572627ee9abcd7a20d3e81768afb5ecc0d806b0be689e3baa3f043bb93f8c270"
+source = "mandelbrot"
+width = 960
+height = 540
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i mandelbrot=size=960x540:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."mandelbrot_p540_hevc.mp4"]
+sha256 = "0f83b81eeae91cd782ea50e95f42922a062c4f8b516f922aa73f648ed34f95f5"
+source = "mandelbrot"
+width = 960
+height = 540
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i mandelbrot=size=960x540:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."mandelbrot_p720_h264.mp4"]
+sha256 = "be97ce8bd8e39b32920f7f6aa899c3440d85d699d208a4f41091b9ef8980c221"
+source = "mandelbrot"
+width = 1280
+height = 720
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i mandelbrot=size=1280x720:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."mandelbrot_p720_hevc.mp4"]
+sha256 = "9e68f83654a570cac24282d34d8d06fc96b52615f07ee93c794c3fc5b2c15654"
+source = "mandelbrot"
+width = 1280
+height = 720
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i mandelbrot=size=1280x720:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."smptehdbars_p1080_h264.mp4"]
+sha256 = "ca13f8cafa4568432f9e4fbf80e91a35d2216190323964f970f1b872a3f30cf1"
+source = "smptehdbars"
+width = 1920
+height = 1080
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i smptehdbars=size=1920x1080:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."smptehdbars_p1080_hevc.mp4"]
+sha256 = "e63461e85220abef6088f33625cbd478449cacb09c9a4cec0f3f8d24ab1e971a"
+source = "smptehdbars"
+width = 1920
+height = 1080
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i smptehdbars=size=1920x1080:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."smptehdbars_p540_h264.mp4"]
+sha256 = "bb5e41e8bec0563631d1e6ff37cc4068dc33e84d784d19e62f0d1d38a880d114"
+source = "smptehdbars"
+width = 960
+height = 540
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i smptehdbars=size=960x540:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."smptehdbars_p540_hevc.mp4"]
+sha256 = "805f8dd7fc95dc24d90b2174afc00ea5a1534149f6302a328bb02d526ccec7df"
+source = "smptehdbars"
+width = 960
+height = 540
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i smptehdbars=size=960x540:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."smptehdbars_p720_h264.mp4"]
+sha256 = "1b3b55b912c8defe60ba45f9666d2d923f832d8e9c009c5570ba8a8c72695bba"
+source = "smptehdbars"
+width = 1280
+height = 720
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i smptehdbars=size=1280x720:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."smptehdbars_p720_hevc.mp4"]
+sha256 = "4ee50b9dfc23f4611d0ab19641fdb90bd0f94ad1f8ee2f8140b1df36e3d1152a"
+source = "smptehdbars"
+width = 1280
+height = 720
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i smptehdbars=size=1280x720:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."testsrc2_p1080_h264.mp4"]
+sha256 = "e5823baaf9aebb7458434a4135c0745d28f6e76a56307b780b75cfe0a375c30c"
+source = "testsrc2"
+width = 1920
+height = 1080
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."testsrc2_p1080_hevc.mp4"]
+sha256 = "087414f4b0462797f8d545f1521e241c789534f1932d84ba01ddbb056545376d"
+source = "testsrc2"
+width = 1920
+height = 1080
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."testsrc2_p1080_hevc10.mp4"]
+sha256 = "f136203f3121bda0f7af50beacbc59be435434a796997f81d0d34e4e412dfeb5"
+source = "testsrc2"
+width = 1920
+height = 1080
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p10le"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p10le -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."testsrc2_p540_h264.mp4"]
+sha256 = "21eed695a72d4894745e3d38f3c831101362b9a9bfd3d4bcdacb0d56d530cfea"
+source = "testsrc2"
+width = 960
+height = 540
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i testsrc2=size=960x540:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."testsrc2_p540_hevc.mp4"]
+sha256 = "907a0e2507a1402a973a6dd94e59d74c36c496c7b53355273e324b7af9b83b7e"
+source = "testsrc2"
+width = 960
+height = 540
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i testsrc2=size=960x540:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."testsrc2_p720_h264.mp4"]
+sha256 = "0e03e2a1fa90efa612b67582b73173a8dd845118f9f40e4157fec1c246b123ab"
+source = "testsrc2"
+width = 1280
+height = 720
+fps = 30
+seconds = 20
+codec = "h264"
+pix_fmt = "yuv420p"
+crf = 18
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -t 20 -c:v libx264 -crf 18 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
+
+[clips."testsrc2_p720_hevc.mp4"]
+sha256 = "37df3f5fe9cf4dd266fcdae55c81c6317e9feffc977be4e067f95a85817eb212"
+source = "testsrc2"
+width = 1280
+height = 720
+fps = 30
+seconds = 20
+codec = "hevc"
+pix_fmt = "yuv420p"
+crf = 20
+gop = 30
+color = "bt709 limited"
+pyav = "19.0.2"
+ffmpeg_command = "ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -t 20 -c:v libx265 -crf 20 -pix_fmt yuv420p -g 30 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv out.mp4"
