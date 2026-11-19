@@ -123,10 +123,6 @@ def test_mode_validation() -> None:
 
 
 def test_unbuildable_configs_fail_loudly_not_silently(tmp_path: Path) -> None:
-    cfg = load_pipeline_config("D").model_copy(update={"preprocess": "kernel_gpu"})
-    spec = JobSpec(cfg, "identity", tmp_path / "in.mp4", tmp_path / "o.mp4")
-    with pytest.raises(NotAvailableError, match="fused CuPy kernel"):
-        build_pipeline(spec)
     bad = load_pipeline_config("D").model_copy(update={"preprocess": "numpy_f32_pageable"})
     with pytest.raises(NotAvailableError, match="cannot follow NVDEC"):
         build_pipeline(JobSpec(bad, "identity", tmp_path / "in.mp4", tmp_path / "o.mp4"))

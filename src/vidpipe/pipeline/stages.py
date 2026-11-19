@@ -26,8 +26,8 @@ from typing import Any
 import numpy as np
 import torch
 
+from vidpipe.color import kernels, torch_ops
 from vidpipe.color import reference as np_color
-from vidpipe.color import torch_ops
 from vidpipe.color.spec import ColorSpec
 from vidpipe.pipeline.pool import BufferPool
 from vidpipe.pipeline.stage import Item, Source, Stage, StageContext
@@ -35,8 +35,8 @@ from vidpipe.runners.base import Runner
 
 log = logging.getLogger(__name__)
 
-TO_RGB_MODES = ("numpy_f32_pageable", "torch_u8_pinned", "torch_gpu")
-TO_NV12_MODES = ("numpy", "torch_download", "torch_gpu")
+TO_RGB_MODES = ("numpy_f32_pageable", "torch_u8_pinned", "torch_gpu", "kernel_gpu")
+TO_NV12_MODES = ("numpy", "torch_download", "torch_gpu", "kernel_gpu")
 
 
 class NotAvailableError(RuntimeError):
@@ -124,10 +124,15 @@ class ToRgbStage(Stage):
                 data = self._upload_pinned(data)
             elif not isinstance(data, torch.Tensor):
                 raise TypeError(
-                    "mode 'torch_gpu' needs a CUDA tensor from a GPU decoder, got "
+                    f"mode {self.mode!r} needs a CUDA tensor from a GPU decoder, got "
                     f"{type(data).__name__}. Use decode: nvdec or preprocess: torch_u8_pinned."
                 )
-            t = torch_ops.semiplanar_to_rgb(data, self.spec, self.dtype, out=out)
+            convert = (
+                kernels.semiplanar_to_rgb
+                if self.mode == "kernel_gpu"
+                else torch_ops.semiplanar_to_rgb
+            )
+            t = convert(data, self.spec, self.dtype, out=out)
         batch = lease.buffer if lease is not None else t.unsqueeze(0)
         return [item.derive(batch, lease)]
 
@@ -173,7 +178,12 @@ class ToNv12Stage(Stage):
             rgb = x.float().clamp(0.0, 1.0).cpu().numpy()
             out: Any = np_color.rgb_to_semiplanar(rgb, self.spec)
         else:
-            nv12 = torch_ops.rgb_to_semiplanar(x, self.spec)
+            convert = (
+                kernels.rgb_to_semiplanar
+                if self.mode == "kernel_gpu"
+                else torch_ops.rgb_to_semiplanar
+            )
+            nv12 = convert(x, self.spec)
             out = nv12.cpu().numpy() if self.mode == "torch_download" else nv12
         return [item.derive(out)]
 

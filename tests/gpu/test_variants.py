@@ -49,3 +49,26 @@ def test_identity_through_gpu_pipeline_keeps_resolution(tmp_path: Path) -> None:
     out = _run("D", tmp_path, model="identity", frames=20)
     info = probe(out)
     assert (info.width, info.height) == (960, 540)
+
+
+@needs_clip
+def test_fused_kernel_pipeline_matches_torch_op_pipeline(tmp_path: Path) -> None:
+    import numpy as np
+
+    from vidpipe.io.decode import CpuDecoder
+    from vidpipe.quality.metrics import psnr
+
+    base = load_pipeline_config("D")
+    outs = {}
+    for name, pre in (("ops", "torch_gpu"), ("kernel", "kernel_gpu")):
+        out = tmp_path / f"{name}.mp4"
+        cfg = base.model_copy(update={"preprocess": pre})
+        run_job(JobSpec(cfg, "srvgg_x4", CLIP, out, max_frames=20))
+        outs[name] = out
+    a, b = CpuDecoder(outs["ops"]), CpuDecoder(outs["kernel"])
+    values = []
+    for x, y in zip(a.frames(), b.frames(), strict=True):
+        h = x.data.shape[0] * 2 // 3
+        values.append(psnr(x.data[:h], y.data[:h]))
+    a.close(), b.close()
+    assert len(values) == 20 and float(np.min(values)) > 50.0

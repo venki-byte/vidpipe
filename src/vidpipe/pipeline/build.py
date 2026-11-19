@@ -73,8 +73,6 @@ class JobResult:
 def _require_available(cfg: PipelineConfig) -> None:
     """Fail loudly if a configured component cannot be used (no silent substitution)."""
     missing = []
-    if cfg.preprocess == "kernel_gpu":
-        missing.append("fused CuPy kernel (not implemented)")
     if cfg.decode == "nvdec" and cfg.preprocess in ("numpy_f32_pageable", "torch_u8_pinned"):
         missing.append("preprocess mode that expects CPU frames cannot follow NVDEC")
     if missing:
@@ -154,7 +152,7 @@ def build_pipeline(
         )
         pools = [rgb_pool, infer_pool]
     if cfg.encode == "nvenc":
-        to_nv12_mode = "torch_gpu"
+        to_nv12_mode = "kernel_gpu" if cfg.preprocess == "kernel_gpu" else "torch_gpu"
     else:
         to_nv12_mode = "numpy" if cfg.preprocess == "numpy_f32_pageable" else "torch_download"
     stages: list[Stage] = [
