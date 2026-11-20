@@ -9,11 +9,11 @@ import torch
 
 pytest.importorskip("tensorrt")
 
-from vidpipe.config import artifacts_dir  # noqa: E402
-from vidpipe.models import build_model  # noqa: E402
-from vidpipe.quality.metrics import psnr  # noqa: E402
-from vidpipe.runners.torch_runner import TorchRunner  # noqa: E402
-from vidpipe.runners.trt_runner import TrtRunner  # noqa: E402
+from vidpipe.config import artifacts_dir
+from vidpipe.models import build_model
+from vidpipe.quality.metrics import psnr
+from vidpipe.runners.torch_runner import TorchRunner
+from vidpipe.runners.trt_runner import TrtRunner
 
 pytestmark = pytest.mark.gpu
 H, W = 72, 96
@@ -25,7 +25,8 @@ def test_trt_runs_qdq_int8_model(name: str, tmp_path: Path) -> None:
     if not onnx.is_file():
         pytest.skip("run `vidpipe int8` first")
     model, _ = build_model("srvgg_x4")
-    x = torch.rand(1, 3, H, W, device="cuda")
+    g = torch.Generator().manual_seed(3)
+    x = torch.rand(1, 3, H, W, generator=g).cuda()  # seeded: uniform noise is a worst case
     ref = TorchRunner(model, "fp32").infer(x)
     r = TrtRunner(
         build_model("srvgg_x4")[0], "fp32", cache_dir=tmp_path, onnx_path=onnx, label=name
