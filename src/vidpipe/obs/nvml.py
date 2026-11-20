@@ -22,7 +22,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 log = logging.getLogger(__name__)
 
@@ -183,6 +183,51 @@ def summarize_series(series: dict[str, list[float]], masks: list[float]) -> Tele
         throttle_bits=functools.reduce(lambda a, m: a | (int(m) & THROTTLE_MASK), masks, 0),
         series=series,
     )
+
+
+IDLE_UTIL_MAX_PCT = 10.0  # GPU utilisation regarded as idle
+IDLE_SETTLE_SAMPLES = 3  # consecutive idle samples required
+IDLE_POLL_S = 1.0
+IDLE_TIMEOUT_S = 120.0
+
+
+@dataclass(frozen=True)
+class IdleState:
+    """GPU state just before a run: whether it became idle, and what was in use."""
+
+    idle: bool
+    gpu_util: float
+    mem_used_mb: float
+    waited_s: float
+
+
+def wait_for_idle(
+    backend: NvmlBackend | None = None,
+    util_max: float = IDLE_UTIL_MAX_PCT,
+    settle: int = IDLE_SETTLE_SAMPLES,
+    poll_s: float = IDLE_POLL_S,
+    timeout_s: float = IDLE_TIMEOUT_S,
+    sleep: Any = time.sleep,
+) -> IdleState:
+    """Wait until GPU utilisation stays at or below ``util_max`` for ``settle`` samples.
+
+    Other applications (a browser, the desktop compositor) share a laptop GPU. A run that
+    starts while they are busy measures them as well, so the harness waits for an idle GPU
+    and records what it saw; if the GPU never settles within ``timeout_s`` the run goes ahead
+    and the returned state says it was not idle.
+    """
+    backend = backend if backend is not None else NvidiaSmiBackend()
+    waited, streak = 0.0, 0
+    sample = backend.sample()
+    while True:
+        streak = streak + 1 if sample["gpu_util"] <= util_max else 0
+        if streak >= settle:
+            return IdleState(True, sample["gpu_util"], sample["mem_used_mb"], waited)
+        if waited >= timeout_s:
+            return IdleState(False, sample["gpu_util"], sample["mem_used_mb"], waited)
+        sleep(poll_s)
+        waited += poll_s
+        sample = backend.sample()
 
 
 class NvmlSampler:

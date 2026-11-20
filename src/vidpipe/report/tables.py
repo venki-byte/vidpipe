@@ -36,6 +36,7 @@ class ConfigSummary:
     fallbacks: list[str]
     mode: str
     gap_pct: float | None
+    contended_excluded: int = 0
 
 
 def group_runs(runs: list[RunResult]) -> dict[tuple[str, ...], list[RunResult]]:
@@ -103,9 +104,27 @@ def summarize_config(key: tuple[str, ...], runs: list[RunResult]) -> ConfigSumma
     )
 
 
+def _clean(runs: list[RunResult]) -> tuple[list[RunResult], int]:
+    """Drop runs flagged ``contended`` (GPU shared with other applications) if clean runs exist."""
+    clean = [r for r in runs if not r.notes.get("contended")]
+    if not clean:
+        return runs, 0
+    return clean, len(runs) - len(clean)
+
+
 def summarize_all(runs: list[RunResult]) -> list[ConfigSummary]:
-    """Summaries of every configuration, sorted by key."""
-    return [summarize_config(k, v) for k, v in group_runs(runs).items()]
+    """Summaries of every configuration, sorted by key.
+
+    Runs flagged ``contended`` are excluded from a configuration's statistics when it has
+    at least one clean run; the number excluded is reported, never hidden.
+    """
+    out = []
+    for key, group in group_runs(runs).items():
+        kept, dropped = _clean(group)
+        summary = summarize_config(key, kept)
+        summary.contended_excluded = dropped
+        out.append(summary)
+    return out
 
 
 def _fmt(value: float | int | None, spec: str = ".1f") -> str:
@@ -114,6 +133,10 @@ def _fmt(value: float | int | None, spec: str = ".1f") -> str:
 
 def _yes_no(value: bool | None) -> str:
     return NOT_MEASURED if value is None else ("yes" if value else "no")
+
+
+def _runs(s: ConfigSummary) -> str:
+    return f"{s.runs} (+{s.contended_excluded} contended)" if s.contended_excluded else str(s.runs)
 
 
 def _vram(s: ConfigSummary) -> str:
@@ -135,7 +158,7 @@ def throughput_table(summaries: list[ConfigSummary]) -> str:
     for s in summaries:
         pid, model, preset, clip, icodec, _ocodec, _prec = s.key
         rows.append(
-            f"| {pid} | {model} | {preset} | {clip} | {icodec} | {s.runs} | "
+            f"| {pid} | {model} | {preset} | {clip} | {icodec} | {_runs(s)} | "
             f"{s.fps.median:.1f} ({s.fps.ci_low:.1f}-{s.fps.ci_high:.1f}) | {100 * s.fps.cv:.1f}% | "
             f"{s.p95_ms:.1f} | {_vram(s)} | {_fmt(s.power_w)} | "
             f"{_fmt(s.temp_c_max, 'd')} | {_yes_no(s.throttled)} |"

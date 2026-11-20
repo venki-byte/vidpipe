@@ -72,3 +72,14 @@ def test_fused_kernel_pipeline_matches_torch_op_pipeline(tmp_path: Path) -> None
         values.append(psnr(x.data[:h], y.data[:h]))
     a.close(), b.close()
     assert len(values) == 20 and float(np.min(values)) > 50.0
+
+
+@needs_clip
+def test_isolated_worker_runs_a_job_and_returns_its_statistics(tmp_path: Path) -> None:
+    from vidpipe.bench.isolation import run_job_isolated
+
+    spec = JobSpec(load_pipeline_config("D"), "identity", CLIP, tmp_path / "w.mp4", max_frames=15)
+    rec = run_job_isolated(spec)
+    assert rec.stats.frames_out == 15 and len(rec.stats.group_cumulative) == 15
+    assert rec.notes["sync_mode"] == "blocking" and rec.torch_peak_mb is not None
+    assert read_all_times(tmp_path / "w.mp4") == read_all_times(CLIP)[:15]

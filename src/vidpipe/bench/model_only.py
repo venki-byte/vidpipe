@@ -37,7 +37,7 @@ from vidpipe.bench.schema import (
 from vidpipe.bench.stats import frame_time_stats
 from vidpipe.config import PRESETS
 from vidpipe.models import build_model
-from vidpipe.obs.nvml import throttle_names
+from vidpipe.obs.nvml import throttle_names, wait_for_idle
 from vidpipe.quality.metrics import psnr
 
 log = logging.getLogger(__name__)
@@ -114,6 +114,7 @@ def run_model_only(
         for name in runners:
             if results or failures:
                 time.sleep(cooldown_s)
+            idle = wait_for_idle()
             model, fallbacks = build_model(model_name)
             runner = make_runner(name, model, precision, fallbacks, batch)
             sampler = sampler_factory()
@@ -186,6 +187,9 @@ def run_model_only(
                         "batch": batch,
                         "sync_mode": cuda_setup.APPLIED_MODE,
                         "vram_baseline_mb": vram_baseline(tel),
+                        "pre_run_gpu_util": idle.gpu_util,
+                        "idle_wait_s": idle.waited_s,
+                        "contended": not idle.idle,
                         "psnr_basis": "vs torch fp32, peak 1.0",
                         "throttle_reasons": throttle_names(tel.throttle_bits),
                     },

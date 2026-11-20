@@ -238,8 +238,15 @@ def bench(
     models: Annotated[str | None, typer.Option(help="Comma-separated models.")] = None,
     runs: Annotated[int | None, typer.Option(help="Override runs per configuration.")] = None,
     cooldown: Annotated[float, typer.Option(help="Seconds between runs.")] = 20.0,
+    in_process: Annotated[
+        bool, typer.Option(help="Run every job in this process instead of a fresh worker.")
+    ] = False,
 ) -> None:
-    """Run the benchmark matrix (interleaved) and write a results JSON into results/."""
+    """Run the benchmark matrix (interleaved) and write a results JSON into results/.
+
+    By default every run executes in a fresh worker process and waits for an idle GPU first;
+    runs that shared the GPU with other applications are flagged ``contended``.
+    """
     from vidpipe.bench.harness import Harness
     from vidpipe.bench.matrix import expand, load_matrix
     from vidpipe.config import artifacts_dir, default_clip_dir, repo_root
@@ -251,20 +258,25 @@ def bench(
     try:
         if on_mains_power() is False:
             raise RuntimeError("running on battery; plug in the charger before benchmarking.")
-        _prepare_cuda()
+        from vidpipe.bench.isolation import run_job_isolated
+        from vidpipe.obs.nvml import wait_for_idle
+
+        if in_process:
+            _prepare_cuda()
         m = load_matrix(matrix)
         configs = expand(
             m, pipelines.split(",") if pipelines else None, models.split(",") if models else None
         )
         harness = Harness(
-            run_job=run_job,
+            run_job=run_job if in_process else run_job_isolated,
             sampler_factory=NvmlSampler,
             environment_fn=capture_environment,
             clip_dir=default_clip_dir(),
             out_dir=repo_root() / "results",
             work_dir=artifacts_dir() / "bench",
             cooldown_s=cooldown,
-            between_runs_hook=_free_gpu_memory,
+            between_runs_hook=_free_gpu_memory if in_process else None,
+            idle_check=wait_for_idle,
         )
         typer.echo(str(harness.run(m, configs, runs)))
     except EXPECTED_ERRORS as exc:
@@ -344,6 +356,14 @@ def int8_cmd(
         f"full INT8 PSNR {study.psnr_full_db:.2f} dB; mixed (kept {study.kept_fp}) {study.psnr_mixed_db:.2f} dB"
     )
     typer.echo(f"report: {artifacts_dir() / 'int8'} (int8_study_{method}_keep{keep_fp}.json)")
+
+
+@app.command("bench-worker", hidden=True)
+def bench_worker(spec_path: Path, result_path: Path) -> None:
+    """Internal: run one benchmark job in this (fresh) process; used by `bench`."""
+    from vidpipe.bench.isolation import worker_main
+
+    worker_main(spec_path, result_path)
 
 
 @app.command()
