@@ -36,6 +36,20 @@ def latest_results(results_dir: Path) -> tuple[Path, ResultsFile] | None:
     return (files[-1], read_results(files[-1])) if files else None
 
 
+def _kind(path: Path) -> str:
+    """The part of a results file name after the timestamp, e.g. ``quick``."""
+    return path.stem.split("-", 1)[1] if "-" in path.stem else path.stem
+
+
+def _section_order(kind: str) -> tuple[int, str]:
+    """Main matrix first, then model-only studies, then experiments."""
+    if kind in ("default", "quick"):
+        return 0, kind
+    if kind.startswith("model-only"):
+        return 1, kind
+    return 2, kind
+
+
 def latest_per_kind(results_dir: Path) -> list[tuple[Path, ResultsFile]]:
     """The newest results file of each kind (the part of the name after the timestamp)."""
     latest: dict[str, Path] = {}
@@ -91,31 +105,32 @@ def update_readme(readme: Path, results_dir: Path, image_dir: Path | None = None
 
     Charts are written when matplotlib is installed and there are results.
     """
-    every = latest_per_kind(results_dir)
-    found = latest_results(results_dir)
+    every = sorted(latest_per_kind(results_dir), key=lambda fr: _section_order(_kind(fr[0])))
+    pipelines = [fr for fr in every if any(r.clip != "none" for r in fr[1].runs)]
+    chart_source = max(pipelines, key=lambda fr: fr[0].name) if pipelines else None
     rel_images = None
-    if found is not None and image_dir is not None:
-        summaries = summarize_all(found[1].runs)
-        if summaries:
-            try:
-                from vidpipe.report.charts import fps_chart, stacked_stage_chart
+    if chart_source is not None and image_dir is not None:
+        try:
+            from vidpipe.report.charts import fps_chart, stacked_stage_chart
 
-                stacked_stage_chart(summaries, image_dir / "stages.png")
-                fps_chart(summaries, image_dir / "fps.png")
-                rel_images = (
-                    image_dir.name if image_dir.parent.name != "docs" else f"docs/{image_dir.name}"
-                )
-            except ImportError:
-                log.warning("matplotlib is not installed; charts skipped")
+            summaries = summarize_all(chart_source[1].runs)
+            stacked_stage_chart(summaries, image_dir / "stages.png")
+            fps_chart(summaries, image_dir / "fps.png")
+            parent = image_dir.parent.name
+            rel_images = f"{parent}/{image_dir.name}" if parent == "docs" else image_dir.name
+        except ImportError:
+            log.warning("matplotlib is not installed; charts skipped")
     old = readme.read_text(encoding="utf-8")
-    if len(every) > 1:
-        sections = []
-        for f, r in every:
-            kind = f.stem.split("-", 1)[1] if "-" in f.stem else f.stem
-            sections.append(f"### {kind}\n\n{render_block((f, r))}")
-        block = "\n\n".join(sections)
+    if not every:
+        block = render_block(None)
+    elif len(every) == 1:
+        block = render_block(every[0], rel_images if every[0] is chart_source else None)
     else:
-        block = render_block(found, rel_images)
+        sections = []
+        for fr in every:
+            images = rel_images if fr is chart_source else None
+            sections.append(f"### {_kind(fr[0])}\n\n{render_block(fr, images)}")
+        block = "\n\n".join(sections)
     new = replace_block(old, block)
     if new != old:
         readme.write_text(new, encoding="utf-8")
