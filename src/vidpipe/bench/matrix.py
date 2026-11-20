@@ -53,7 +53,8 @@ class RunSpec:
 
     def label(self) -> str:
         """Short unique name, used in file names and logs."""
-        return f"{self.pipeline}_{self.model}_{self.preset}_{self.clip}_{self.input_codec}"
+        pid = self.pipeline.replace("/", "-")
+        return f"{pid}_{self.model}_{self.preset}_{self.clip}_{self.input_codec}"
 
 
 def load_matrix(name_or_path: str | Path) -> MatrixConfig:

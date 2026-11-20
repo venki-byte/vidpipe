@@ -1,0 +1,8 @@
+id: experiments/A_pinned
+name: A_pinned
+decode: cpu
+preprocess: torch_u8_pinned
+runner: torch
+precision: fp32
+encode: cpu
+execution: sequential

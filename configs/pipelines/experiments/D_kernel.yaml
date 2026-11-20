@@ -1,0 +1,8 @@
+id: experiments/D_kernel
+name: D_kernel
+decode: nvdec
+preprocess: kernel_gpu
+runner: trt
+precision: fp16
+encode: nvenc
+execution: sequential

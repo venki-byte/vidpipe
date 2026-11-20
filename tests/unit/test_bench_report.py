@@ -179,3 +179,17 @@ def test_readme_without_results_or_markers(tmp_path: Path) -> None:
     (tmp_path / "empty").mkdir()
     update_readme(readme, tmp_path / "empty")
     assert "Not measured yet" in readme.read_text(encoding="utf-8")
+
+
+def test_latest_per_kind_picks_newest_of_each(tmp_path: Path) -> None:
+    from vidpipe.report.readme import latest_per_kind
+
+    res = ResultsFile(created="2026-01-01T00:00:00+00:00", git_commit="c", environment=ENV)
+    for name in (
+        "20260101T000000Z-quick",
+        "20260102T000000Z-quick",
+        "20260101T000000Z-model-only-x",
+    ):
+        write_results(res, tmp_path / f"{name}.json")
+    picked = [f.name for f, _ in latest_per_kind(tmp_path)]
+    assert picked == ["20260101T000000Z-model-only-x.json", "20260102T000000Z-quick.json"]

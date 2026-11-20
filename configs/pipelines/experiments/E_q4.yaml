@@ -1,0 +1,9 @@
+id: experiments/E_q4
+name: E_q4
+decode: nvdec
+preprocess: torch_gpu
+runner: trt
+precision: fp16
+encode: nvenc
+execution: overlapped
+queue_depth: 4

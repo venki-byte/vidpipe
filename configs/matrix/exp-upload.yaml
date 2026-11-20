@@ -1,0 +1,11 @@
+# Experiment 1: float32 pageable upload (A) vs uint8 pinned upload + GPU conversion (A_pinned). Only preprocess differs.
+name: exp-upload
+pipelines: [A, experiments/A_pinned]
+workloads:
+  - {model: srvgg_x4, presets: [p540]}
+input_codecs: [h264]
+output_codec: hevc
+clips: [testsrc2]
+runs: 3
+warmup_frames: 20
+measured_frames: 120

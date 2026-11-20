@@ -200,6 +200,7 @@ def run_model_only(
     from datetime import UTC, datetime
 
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    suffix = f"-b{batch}" if batch > 1 else ""
     return write_results(
-        file, out_dir / f"{stamp}-model-only-{model_name}-{preset}-{precision}.json"
+        file, out_dir / f"{stamp}-model-only-{model_name}-{preset}-{precision}{suffix}.json"
     )

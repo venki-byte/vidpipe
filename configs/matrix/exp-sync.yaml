@@ -1,0 +1,11 @@
+# Experiment 10: CUDA spin-wait vs blocking synchronisation. Run twice with VIDPIPE_SYNC_MODE=spin / blocking.
+name: exp-sync
+pipelines: [D, E]
+workloads:
+  - {model: identity, presets: [p1080]}
+input_codecs: [h264]
+output_codec: hevc
+clips: [testsrc2]
+runs: 3
+warmup_frames: 30
+measured_frames: 300

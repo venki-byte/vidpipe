@@ -1,0 +1,9 @@
+id: experiments/D_P7
+name: D_P7
+decode: nvdec
+preprocess: torch_gpu
+runner: trt
+precision: fp16
+encode: nvenc
+execution: sequential
+encoder_preset: P7

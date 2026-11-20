@@ -1,9 +1,10 @@
 """``vidpipe report``: regenerate the README results block from ``results/*.json``.
 
 The block between ``<!-- RESULTS:BEGIN -->`` and ``<!-- RESULTS:END -->`` is the only
-part of the README this module writes. It uses the most recent results file (by
-name; file names start with a UTC timestamp), so numbers from different commits are
-never mixed. With no results it writes "Not measured yet.".
+part of the README this module writes. Results files are named
+``<UTC timestamp>-<kind>.json``; for each kind (a matrix name, a model-only study) the most
+recent file is used, so numbers from different runs of one kind are never mixed. With no
+results it writes "Not measured yet.".
 """
 
 from __future__ import annotations
@@ -33,6 +34,15 @@ def latest_results(results_dir: Path) -> tuple[Path, ResultsFile] | None:
     """The newest results file in ``results_dir``, or None."""
     files = sorted(results_dir.glob("*.json"))
     return (files[-1], read_results(files[-1])) if files else None
+
+
+def latest_per_kind(results_dir: Path) -> list[tuple[Path, ResultsFile]]:
+    """The newest results file of each kind (the part of the name after the timestamp)."""
+    latest: dict[str, Path] = {}
+    for f in sorted(results_dir.glob("*.json")):
+        kind = f.stem.split("-", 1)[1] if "-" in f.stem else f.stem
+        latest[kind] = f  # sorted by name = by timestamp, so the last one wins
+    return [(f, read_results(f)) for _, f in sorted(latest.items())]
 
 
 def render_block(found: tuple[Path, ResultsFile] | None, image_dir: str | None = None) -> str:
@@ -81,6 +91,7 @@ def update_readme(readme: Path, results_dir: Path, image_dir: Path | None = None
 
     Charts are written when matplotlib is installed and there are results.
     """
+    every = latest_per_kind(results_dir)
     found = latest_results(results_dir)
     rel_images = None
     if found is not None and image_dir is not None:
@@ -97,7 +108,15 @@ def update_readme(readme: Path, results_dir: Path, image_dir: Path | None = None
             except ImportError:
                 log.warning("matplotlib is not installed; charts skipped")
     old = readme.read_text(encoding="utf-8")
-    new = replace_block(old, render_block(found, rel_images))
+    if len(every) > 1:
+        sections = []
+        for f, r in every:
+            kind = f.stem.split("-", 1)[1] if "-" in f.stem else f.stem
+            sections.append(f"### {kind}\n\n{render_block((f, r))}")
+        block = "\n\n".join(sections)
+    else:
+        block = render_block(found, rel_images)
+    new = replace_block(old, block)
     if new != old:
         readme.write_text(new, encoding="utf-8")
     return new != old

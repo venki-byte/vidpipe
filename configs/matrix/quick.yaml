@@ -1,0 +1,12 @@
+# Reduced matrix (same axes as default, fewer frames, one clip). PLAN section 7 full matrix: default.yaml.
+name: quick
+pipelines: [A, B, C, D, E]
+workloads:
+  - {model: identity, presets: [p1080]}
+  - {model: srvgg_x4, presets: [p540]}
+input_codecs: [h264, hevc]
+output_codec: hevc
+clips: [testsrc2]
+runs: 3
+warmup_frames: 30
+measured_frames: 200

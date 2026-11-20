@@ -1,0 +1,12 @@
+# Experiment 5: PyTorch-op colour conversion (D) vs fused CuPy kernel (D_kernel).
+name: exp-color
+pipelines: [D, experiments/D_kernel]
+workloads:
+  - {model: identity, presets: [p1080]}
+  - {model: srvgg_x4, presets: [p540]}
+input_codecs: [h264]
+output_codec: hevc
+clips: [testsrc2]
+runs: 3
+warmup_frames: 30
+measured_frames: 300
