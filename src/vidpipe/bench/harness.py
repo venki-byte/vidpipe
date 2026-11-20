@@ -44,7 +44,7 @@ from vidpipe.obs.nvml import throttle_names
 log = logging.getLogger(__name__)
 
 STAGE_GROUPS = ("decode", "to_rgb", "infer", "to_nv12", "encode", "queue_wait")
-EXTERNAL_VRAM_LIMIT_MB = 300.0  # VRAM held by other applications that marks a run contended
+VRAM_PRESSURE_FRACTION = 0.95  # device memory in use, as a fraction of the card, that pages
 STAGE_MS_BASIS = "measured_window"
 STAGE_MS_BASIS_FALLBACK = "all_frames_including_warmup"
 
@@ -111,7 +111,6 @@ class Harness:
         sleep: Callable[[float], None] = time.sleep,
         job_spec_cls: Any = None,
         idle_check: Callable[[], Any] | None = None,
-        external_vram_limit_mb: float = EXTERNAL_VRAM_LIMIT_MB,
     ) -> None:
         self.run_job, self.sampler_factory = run_job, sampler_factory
         self.environment_fn = environment_fn
@@ -120,7 +119,6 @@ class Harness:
         self.quality_fn, self.sleep = quality_fn, sleep
         self.job_spec_cls = job_spec_cls
         self.idle_check = idle_check
-        self.external_vram_limit_mb = external_vram_limit_mb
 
     def input_path(self, spec: RunSpec) -> Path:
         """Path of the clip a configuration reads."""
@@ -203,28 +201,35 @@ class Harness:
             },
         )
 
-    def _note_contention(self, result: RunResult, idle: Any) -> None:
+    def _note_contention(self, result: RunResult, idle: Any, card_mb: int | None) -> None:
         """Record the GPU state before the run and flag runs that shared the GPU.
 
-        A run is ``contended`` if the GPU did not become idle before it started, or if other
-        applications held more than ``external_vram_limit_mb`` of VRAM at its start (with
-        isolated workers the harness itself holds none, so all of it is external).
+        Measured on this laptop: memory merely *held* by other applications (2 GB by a
+        browser) did not change throughput, while their *activity* halved it. A run is
+        therefore ``contended`` if the GPU was not idle before it started, or if device
+        memory reached ``VRAM_PRESSURE_FRACTION`` of the card during the run (WDDM then
+        pages to system memory). Activity that starts mid-run cannot be attributed; the
+        pre-run check, interleaving and medians limit its effect.
         """
         if idle is None:
             return
         result.notes["pre_run_gpu_util"] = float(idle.gpu_util)
         result.notes["pre_run_vram_mb"] = float(idle.mem_used_mb)
         result.notes["idle_wait_s"] = float(idle.waited_s)
-        baseline = result.notes.get("vram_baseline_mb")
-        busy_at_start = isinstance(baseline, int | float) and baseline > self.external_vram_limit_mb
-        result.notes["contended"] = bool(
-            not idle.idle or idle.mem_used_mb > self.external_vram_limit_mb or busy_at_start
+        pressure = (
+            card_mb is not None
+            and result.vram_peak_mb is not None
+            and result.vram_peak_mb >= VRAM_PRESSURE_FRACTION * card_mb
         )
+        result.notes["vram_pressure"] = bool(pressure)
+        result.notes["contended"] = bool(not idle.idle or pressure)
 
     def run(self, matrix: MatrixConfig, configs: list[RunSpec], runs: int | None = None) -> Path:
         """Run the interleaved schedule and write the results file; return its path."""
         self.check_inputs(configs)
         self.work_dir.mkdir(parents=True, exist_ok=True)
+        environment = self.environment_fn()
+        card_mb = environment.vram_mb or None
         results: list[RunResult] = []
         failures: list[dict[str, str]] = []
         plan = schedule(configs, runs or matrix.runs)
@@ -254,7 +259,7 @@ class Harness:
             tel = sampler.stop()
             try:
                 result = self._result(cfg, index, matrix, spec, job, tel)
-                self._note_contention(result, idle)
+                self._note_contention(result, idle, card_mb)
                 results.append(result)
             except Exception as exc:
                 failures.append(
@@ -268,7 +273,7 @@ class Harness:
             created=now_iso(),
             git_commit=git_commit(),
             command=f"vidpipe bench --matrix {matrix.name}",
-            environment=self.environment_fn(),
+            environment=environment,
             runs=results,
             failures=failures,
         )

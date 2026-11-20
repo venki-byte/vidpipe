@@ -83,3 +83,20 @@ def test_contended_runs_are_excluded_and_counted() -> None:
 def test_all_contended_runs_are_kept_rather_than_dropping_the_configuration() -> None:
     (summary,) = summarize_all([_run(50.0, True, 0), _run(52.0, True, 1)])
     assert summary.runs == 2 and summary.contended_excluded == 0
+
+
+def test_contention_rule_matches_the_measured_behaviour(tmp_path: Path) -> None:
+    from vidpipe.bench.harness import Harness
+    from vidpipe.obs.nvml import IdleState
+
+    h = Harness(run_job=None, sampler_factory=None, environment_fn=None, clip_dir=tmp_path,  # type: ignore[arg-type]
+                out_dir=tmp_path, work_dir=tmp_path)  # fmt: skip
+    held_but_idle = _run(100.0, False, 0)
+    h._note_contention(held_but_idle, IdleState(True, 0.0, 2087.0, 3.0), 4096)
+    assert held_but_idle.notes["contended"] is False  # memory held by other apps is not contention
+    busy = _run(100.0, False, 1)
+    h._note_contention(busy, IdleState(False, 63.0, 2087.0, 120.0), 4096)
+    assert busy.notes["contended"] is True
+    pressure = _run(100.0, False, 2).model_copy(update={"vram_peak_mb": 3990})
+    h._note_contention(pressure, IdleState(True, 0.0, 2087.0, 3.0), 4096)
+    assert pressure.notes["vram_pressure"] is True and pressure.notes["contended"] is True
