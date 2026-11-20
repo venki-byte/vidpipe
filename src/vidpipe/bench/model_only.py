@@ -41,24 +41,43 @@ from vidpipe.quality.metrics import psnr
 
 log = logging.getLogger(__name__)
 
-RUNNERS = ("torch", "ort", "trt")
+RUNNERS = ("torch", "ort", "ort_numpy", "ort_trt", "trt", "trt_int8", "trt_mixed")
+INT8_LABELS = {"trt_int8": "int8", "trt_mixed": "mixed"}
 WARMUP_ITERS = 30
 
 
-def make_runner(name: str, model: torch.nn.Module, precision: str, fallbacks: list[str]) -> Any:
+def make_runner(
+    name: str, model: torch.nn.Module, precision: str, fallbacks: list[str], batch: int = 1
+) -> Any:
     """Construct a runner by name."""
     if name == "torch":
         from vidpipe.runners.torch_runner import TorchRunner
 
         return TorchRunner(model, precision, fallbacks=fallbacks)
-    if name == "ort":
+    if name in ("ort", "ort_numpy", "ort_trt"):
         from vidpipe.runners.ort_runner import OrtRunner
 
-        return OrtRunner(model, precision, fallbacks=fallbacks)
+        return OrtRunner(
+            model,
+            precision,
+            fallbacks=fallbacks,
+            io_binding=name != "ort_numpy",
+            provider="tensorrt" if name == "ort_trt" else "cuda",
+        )
     if name == "trt":
         from vidpipe.runners.trt_runner import TrtRunner
 
-        return TrtRunner(model, precision, fallbacks=fallbacks)
+        return TrtRunner(model, precision, max_batch=batch, fallbacks=fallbacks)
+    if name in INT8_LABELS:
+        from vidpipe.config import artifacts_dir
+        from vidpipe.runners.trt_runner import TrtRunner
+
+        label = INT8_LABELS[name]
+        onnx = artifacts_dir() / "int8" / f"int8_{'full' if label == 'int8' else 'mixed'}.onnx"
+        # Q/DQ graphs are FP32 outside the quantised convolutions, so the input is FP32.
+        return TrtRunner(
+            model, "fp32", max_batch=batch, fallbacks=fallbacks, onnx_path=onnx, label=label
+        )
     raise ValueError(f"unknown runner {name!r}. Use one of {RUNNERS}.")
 
 
@@ -73,11 +92,12 @@ def run_model_only(
     environment_fn: Callable[[], Any],
     out_dir: Path,
     cooldown_s: float = 15.0,
+    batch: int = 1,
 ) -> Path:
     """Benchmark the runners and write one results file; return its path."""
     width, height = PRESETS[preset]
     dtype = torch.float16 if precision == "fp16" else torch.float32
-    x = torch.rand(1, 3, height, width, device="cuda", dtype=dtype)
+    x = torch.rand(batch, 3, height, width, device="cuda", dtype=dtype)
     ref_model, notes = build_model(model_name)
     ref = make_runner("torch", ref_model, "fp32", notes)
     ref.load(height, width)
@@ -94,21 +114,22 @@ def run_model_only(
             if results or failures:
                 time.sleep(cooldown_s)
             model, fallbacks = build_model(model_name)
-            runner = make_runner(name, model, precision, fallbacks)
+            runner = make_runner(name, model, precision, fallbacks, batch)
             sampler = sampler_factory()
             try:
                 torch.cuda.reset_peak_memory_stats()
                 sampler.start()
                 runner.load(height, width)
+                xin = x.to(runner.dtype)
                 for _ in range(WARMUP_ITERS):
-                    runner.infer(x)
+                    runner.infer(xin)
                 torch.cuda.synchronize()
                 stamps = [time.perf_counter()]
                 for _ in range(iters):
-                    runner.infer(x)
+                    runner.infer(xin)
                     torch.cuda.synchronize()
                     stamps.append(time.perf_counter())
-                y = runner.infer(x)
+                y = runner.infer(xin)
                 torch.cuda.synchronize()
                 tel = sampler.stop()
                 db = psnr(reference, y.float().cpu().numpy(), peak=1.0)
@@ -125,6 +146,7 @@ def run_model_only(
                 gc.collect()
                 torch.cuda.empty_cache()
             fps, p50, p95 = frame_time_stats(stamps)
+            fps, p50, p95 = fps * batch, p50 / batch, p95 / batch  # per frame, not per call
             log.info(
                 "run %d %-5s %.1f fps (p50 %.1f ms) peak NVML %s MB, %s C",
                 run_index,
@@ -138,13 +160,13 @@ def run_model_only(
                 RunResult(
                     pipeline=f"model:{name}",
                     model=model_name,
-                    precision=precision,  # type: ignore[arg-type]
+                    precision=INT8_LABELS.get(name, precision),  # type: ignore[arg-type]
                     preset=preset,
                     clip="none",
                     input_codec="none",
                     output_codec="none",
                     run_index=run_index,
-                    frames=iters,
+                    frames=iters * batch,
                     warmup_frames=WARMUP_ITERS,
                     fps=fps,
                     frame_ms_p50=p50,
@@ -160,6 +182,7 @@ def run_model_only(
                     quality=Quality(psnr_vs_reference_db=None if db == float("inf") else db),
                     notes={
                         "mode": "model_only",
+                        "batch": batch,
                         "sync_mode": cuda_setup.APPLIED_MODE,
                         "psnr_basis": "vs torch fp32, peak 1.0",
                         "throttle_reasons": throttle_names(tel.throttle_bits),

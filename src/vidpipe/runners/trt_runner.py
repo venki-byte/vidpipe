@@ -74,6 +74,8 @@ class TrtRunner:
         max_batch: int = 1,
         opt_level: int | None = None,
         verbose_build: bool = False,
+        onnx_path: Path | None = None,
+        label: str | None = None,
         fallbacks: list[str] | None = None,
     ) -> None:
         from vidpipe.config import artifacts_dir
@@ -85,6 +87,8 @@ class TrtRunner:
         self.fallbacks = list(fallbacks or [])
         self.workspace_mb, self.max_batch = workspace_mb, max_batch
         self.opt_level, self.verbose_build = opt_level, verbose_build
+        self._onnx_override = onnx_path
+        self.label = label or precision  # engine-cache label, e.g. 'int8' for a Q/DQ model
         self._model = model
         self._root = cache_dir or artifacts_dir()
         self._engine: Any = None
@@ -137,15 +141,17 @@ class TrtRunner:
         import tensorrt as trt
 
         shapes = self._profile_shapes(height, width)
-        onnx_path = (
-            self._root
-            / "models"
-            / (
-                f"{type(self._model).__name__}_{model_fingerprint(self._model)}_{self.precision}.onnx"
-            )
-        )
-        if not onnx_path.is_file():
-            export_onnx(self._model, onnx_path, height, width, dtype=self.dtype)
+        if self._onnx_override is not None:
+            onnx_path = self._onnx_override
+            if not onnx_path.is_file():
+                raise FileNotFoundError(
+                    f"ONNX model {onnx_path} not found; run `vidpipe int8` first."
+                )
+        else:
+            name = f"{type(self._model).__name__}_{model_fingerprint(self._model)}_{self.precision}"
+            onnx_path = self._root / "models" / f"{name}.onnx"
+            if not onnx_path.is_file():
+                export_onnx(self._model, onnx_path, height, width, dtype=self.dtype)
         onnx_bytes = onnx_path.read_bytes()
         props = torch.cuda.get_device_properties(0)
         key = engine_cache_key(
@@ -153,7 +159,7 @@ class TrtRunner:
             props.name,
             (props.major, props.minor),
             trt.__version__,
-            self.precision,
+            self.label,
             tuple(shapes),
             self.workspace_mb,
             self.opt_level,

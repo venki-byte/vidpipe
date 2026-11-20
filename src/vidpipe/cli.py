@@ -286,9 +286,13 @@ def bench_model(
     model: Annotated[str, typer.Option(help="identity or srvgg_x4.")] = "srvgg_x4",
     preset: Annotated[str, typer.Option(help="p540, p720 or p1080.")] = "p540",
     precision: Annotated[str, typer.Option(help="fp16 or fp32.")] = "fp16",
-    runners: Annotated[str, typer.Option(help="Comma-separated: torch,ort,trt.")] = "torch,ort,trt",
+    runners: Annotated[
+        str, typer.Option(help="Comma-separated: torch,ort,ort_numpy,ort_trt,trt.")
+    ] = "torch,ort,trt",
     runs: Annotated[int, typer.Option(help="Interleaved runs per runner.")] = 5,
     iters: Annotated[int, typer.Option(help="Timed inferences per run.")] = 200,
+    batch: Annotated[int, typer.Option(help="Batch size (frames per inference).")] = 1,
+    cooldown: Annotated[float, typer.Option(help="Seconds between runs.")] = 15.0,
 ) -> None:
     """Model-only ceiling FPS per runner (no I/O). Writes a results JSON into results/."""
     from vidpipe.bench.model_only import run_model_only
@@ -304,10 +308,42 @@ def bench_model(
         path = run_model_only(
             model, preset, precision, tuple(runners.split(",")), runs, iters,
             lambda: NvmlSampler(0.25), capture_environment, repo_root() / "results",
+            cooldown_s=cooldown, batch=batch,
         )  # fmt: skip
         typer.echo(str(path))
     except EXPECTED_ERRORS as exc:
         raise fail(exc) from exc
+
+
+@app.command("int8")
+def int8_cmd(
+    keep_fp: Annotated[int, typer.Option(help="Most sensitive convs kept in float.")] = 3,
+    calib_per_clip: Annotated[int, typer.Option(help="Calibration crops per clip.")] = 16,
+    method: Annotated[str, typer.Option(help="minmax or percentile.")] = "minmax",
+) -> None:
+    """INT8 study: calibrate on the test clips, scan per-layer sensitivity, write Q/DQ models."""
+    from vidpipe.config import artifacts_dir, clip_filename, default_clip_dir
+    from vidpipe.models import build_model
+    from vidpipe.models.int8 import run_study
+
+    try:
+        _prepare_cuda()
+        model, notes = build_model("srvgg_x4")
+        for n in notes:
+            typer.echo(f"note: {n}")
+        clips = [
+            default_clip_dir() / clip_filename(c, "p540", "h264")
+            for c in ("testsrc2", "mandelbrot", "smptehdbars")
+        ]
+        study = run_study(
+            model, clips, artifacts_dir() / "int8", keep_fp, calib_per_clip, method=method
+        )
+    except (*EXPECTED_ERRORS, OSError) as exc:
+        raise fail(exc) from exc
+    typer.echo(
+        f"full INT8 PSNR {study.psnr_full_db:.2f} dB; mixed (kept {study.kept_fp}) {study.psnr_mixed_db:.2f} dB"
+    )
+    typer.echo(f"report: {artifacts_dir() / 'int8'} (int8_study_{method}_keep{keep_fp}.json)")
 
 
 @app.command()

@@ -104,3 +104,35 @@ def test_cache_key_changes_with_every_component() -> None:
         changed = list(base)
         changed[i] = alt
         assert engine_cache_key(*changed) != k, i  # type: ignore[arg-type]
+
+
+def test_ort_numpy_path_matches_io_binding(tmp_path: Path) -> None:
+    x = _input(torch.float16)
+    bound = OrtRunner(build_model("srvgg_x4")[0], "fp16", onnx_dir=tmp_path)
+    bound.load(H, W)
+    plain = OrtRunner(build_model("srvgg_x4")[0], "fp16", onnx_dir=tmp_path, io_binding=False)
+    plain.load(H, W)
+    assert float((bound.infer(x) - plain.infer(x)).abs().max()) < 1e-3
+
+
+def test_ort_tensorrt_provider_is_active_and_agrees(
+    reference: torch.Tensor, tmp_path: Path
+) -> None:
+    r = OrtRunner(
+        build_model("srvgg_x4")[0], "fp16", onnx_dir=tmp_path / "models", provider="tensorrt"
+    )
+    try:
+        r.load(H, W)
+    except RuntimeError as exc:
+        # ORT 1.32's TensorRT EP is built for TensorRT 10 (nvinfer_10.dll); this environment has
+        # TensorRT 11.5. Recorded in docs/blockers.md. The runner must fail loudly, not fall back.
+        assert "did not activate TensorrtExecutionProvider" in str(exc)
+        pytest.skip("ORT TensorRT EP needs TensorRT 10 libraries (see docs/blockers.md)")
+    assert r.providers()[0] == "TensorrtExecutionProvider"
+    y = r.infer(_input(torch.float16))
+    assert psnr(reference.cpu().numpy(), y.float().cpu().numpy(), peak=1.0) > FP16_MIN_PSNR_DB
+
+
+def test_ort_rejects_unknown_provider() -> None:
+    with pytest.raises(ValueError, match="provider must be"):
+        OrtRunner(build_model("identity")[0], "fp16", provider="coreml")
