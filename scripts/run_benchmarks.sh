@@ -26,4 +26,7 @@ step $V bench --matrix exp-preset
 step env VIDPIPE_SYNC_MODE=spin $V bench --matrix exp-sync
 step env VIDPIPE_SYNC_MODE=blocking $V bench --matrix exp-sync
 
+# Roofline: measured bandwidth and math ceilings, colour kernels, model intensity
+step .venv/Scripts/python.exe scripts/roofline.py
+
 echo "=== done $(date -u +%H:%M:%S)"
