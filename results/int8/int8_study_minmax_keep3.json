@@ -1,0 +1,187 @@
+{
+  "full_int8": "C:\\vidpipe\\artifacts\\int8\\int8_full.onnx",
+  "mixed": "C:\\vidpipe\\artifacts\\int8\\int8_mixed.onnx",
+  "kept_fp": [
+    "/body.60/Conv",
+    "/body.58/Conv",
+    "/body.64/Conv"
+  ],
+  "psnr_full_db": 26.193847644324595,
+  "psnr_mixed_db": 26.87380186208301,
+  "layers": [
+    {
+      "node": "/body.0/Conv",
+      "index": 0,
+      "psnr_db": 46.50992713706936
+    },
+    {
+      "node": "/body.2/Conv",
+      "index": 1,
+      "psnr_db": 42.55835433322324
+    },
+    {
+      "node": "/body.4/Conv",
+      "index": 2,
+      "psnr_db": 40.72150978732353
+    },
+    {
+      "node": "/body.6/Conv",
+      "index": 3,
+      "psnr_db": 41.285168077368006
+    },
+    {
+      "node": "/body.8/Conv",
+      "index": 4,
+      "psnr_db": 41.00838237654902
+    },
+    {
+      "node": "/body.10/Conv",
+      "index": 5,
+      "psnr_db": 40.09518202174354
+    },
+    {
+      "node": "/body.12/Conv",
+      "index": 6,
+      "psnr_db": 41.90728561596688
+    },
+    {
+      "node": "/body.14/Conv",
+      "index": 7,
+      "psnr_db": 42.416029571020886
+    },
+    {
+      "node": "/body.16/Conv",
+      "index": 8,
+      "psnr_db": 41.6123353415844
+    },
+    {
+      "node": "/body.18/Conv",
+      "index": 9,
+      "psnr_db": 41.315225120705435
+    },
+    {
+      "node": "/body.20/Conv",
+      "index": 10,
+      "psnr_db": 42.86597645687795
+    },
+    {
+      "node": "/body.22/Conv",
+      "index": 11,
+      "psnr_db": 42.023510208366446
+    },
+    {
+      "node": "/body.24/Conv",
+      "index": 12,
+      "psnr_db": 43.27663402848498
+    },
+    {
+      "node": "/body.26/Conv",
+      "index": 13,
+      "psnr_db": 43.45124605557993
+    },
+    {
+      "node": "/body.28/Conv",
+      "index": 14,
+      "psnr_db": 42.88422114369272
+    },
+    {
+      "node": "/body.30/Conv",
+      "index": 15,
+      "psnr_db": 42.602883066424845
+    },
+    {
+      "node": "/body.32/Conv",
+      "index": 16,
+      "psnr_db": 41.501702270953736
+    },
+    {
+      "node": "/body.34/Conv",
+      "index": 17,
+      "psnr_db": 41.368474759113376
+    },
+    {
+      "node": "/body.36/Conv",
+      "index": 18,
+      "psnr_db": 42.89665283513727
+    },
+    {
+      "node": "/body.38/Conv",
+      "index": 19,
+      "psnr_db": 41.87514046517811
+    },
+    {
+      "node": "/body.40/Conv",
+      "index": 20,
+      "psnr_db": 42.042257888673326
+    },
+    {
+      "node": "/body.42/Conv",
+      "index": 21,
+      "psnr_db": 42.133112141986736
+    },
+    {
+      "node": "/body.44/Conv",
+      "index": 22,
+      "psnr_db": 40.90374251043541
+    },
+    {
+      "node": "/body.46/Conv",
+      "index": 23,
+      "psnr_db": 39.544369882400126
+    },
+    {
+      "node": "/body.48/Conv",
+      "index": 24,
+      "psnr_db": 38.94202002562104
+    },
+    {
+      "node": "/body.50/Conv",
+      "index": 25,
+      "psnr_db": 38.51870936854787
+    },
+    {
+      "node": "/body.52/Conv",
+      "index": 26,
+      "psnr_db": 37.8115278316204
+    },
+    {
+      "node": "/body.54/Conv",
+      "index": 27,
+      "psnr_db": 37.831980604479206
+    },
+    {
+      "node": "/body.56/Conv",
+      "index": 28,
+      "psnr_db": 35.93489384929379
+    },
+    {
+      "node": "/body.58/Conv",
+      "index": 29,
+      "psnr_db": 34.54006037212802
+    },
+    {
+      "node": "/body.60/Conv",
+      "index": 30,
+      "psnr_db": 34.08912102293674
+    },
+    {
+      "node": "/body.62/Conv",
+      "index": 31,
+      "psnr_db": 35.14273787975566
+    },
+    {
+      "node": "/body.64/Conv",
+      "index": 32,
+      "psnr_db": 34.85186210055485
+    },
+    {
+      "node": "/body.66/Conv",
+      "index": 33,
+      "psnr_db": 43.174904722171505
+    }
+  ],
+  "method": "minmax",
+  "calib_crops": 48,
+  "eval_crops": 12,
+  "crop": 128
+}
