@@ -6,10 +6,14 @@ A run that raises is recorded in ``failures`` and never averaged in; it does not
 stop the matrix. All collaborators are injected so the harness is testable
 without a GPU.
 
-``stage_ms`` basis: the executor reports total seconds per stage over the whole run,
-so ``stage_ms`` is that total divided by all frames processed *including warm-up*
-(recorded in ``notes["stage_ms_basis"]``). FPS and frame-time percentiles use only
-the measured window.
+``stage_ms`` basis: the executor snapshots cumulative stage time at every frame
+completion, so ``stage_ms`` covers exactly the frames of the measured window (the same
+intervals FPS is computed from), excluding warm-up and the encoder's end-of-stream flush
+(``notes["stage_ms_basis"] = "measured_window"``). In overlapped mode stage times are
+per-thread busy time and do not add up to the frame time; ``queue_wait`` is the total
+time threads spent blocked on queues divided by frames, also not additive.
+``notes["vram_baseline_mb"]`` is device memory in use when the run started, so the
+memory a run itself added is ``vram_peak_mb - vram_baseline_mb``.
 """
 
 from __future__ import annotations
@@ -40,7 +44,40 @@ from vidpipe.obs.nvml import throttle_names
 log = logging.getLogger(__name__)
 
 STAGE_GROUPS = ("decode", "to_rgb", "infer", "to_nv12", "encode", "queue_wait")
-STAGE_MS_BASIS = "all_frames_including_warmup"
+STAGE_MS_BASIS = "measured_window"
+STAGE_MS_BASIS_FALLBACK = "all_frames_including_warmup"
+
+
+def stage_ms_measured(stats: Any, warmup: int) -> tuple[dict[str, float], str]:
+    """Per-frame stage time over the measured window, and the basis used.
+
+    Uses the cumulative snapshots between completion ``warmup`` and the last completion,
+    i.e. the same ``n - 1`` intervals the FPS figure is computed from. Falls back to
+    totals divided by all frames (and says so) when snapshots are unavailable.
+    """
+    cum = getattr(stats, "group_cumulative", None) or []
+    completed = len(stats.completions)
+    if len(cum) == completed and completed - warmup >= 2:
+        first, last = cum[warmup], cum[-1]
+        intervals = completed - warmup - 1
+        stage = {
+            g: 1000.0 * (last.get(g, 0.0) - first.get(g, 0.0)) / intervals
+            for g in STAGE_GROUPS
+            if g != "queue_wait"
+        }
+        stage["queue_wait"] = 1000.0 * stats.group_s.get("queue_wait", 0.0) / max(completed, 1)
+        return stage, STAGE_MS_BASIS
+    n = max(stats.frames_out, 1)
+    return {
+        g: 1000.0 * stats.group_s.get(g, 0.0) / n for g in STAGE_GROUPS
+    }, STAGE_MS_BASIS_FALLBACK
+
+
+def vram_baseline(tel: Any) -> int | None:
+    """Device memory in use at the first telemetry sample (before the run allocated)."""
+    series = getattr(tel, "series", None) or {}
+    values = series.get("mem_used_mb") or []
+    return int(values[0]) if values else None
 
 
 class Sampler(Protocol):
@@ -121,8 +158,7 @@ class Harness:
                 "the clip is too short for this matrix."
             )
         fps, p50, p95 = frame_time_stats(times)
-        n = max(stats.frames_out, 1)
-        stage = {g: 1000.0 * stats.group_s.get(g, 0.0) / n for g in STAGE_GROUPS}
+        stage, basis = stage_ms_measured(stats, warm)
         quality = Quality()
         if self.quality_fn is not None:
             psnr = self.quality_fn(spec.input_path, spec.output_path)
@@ -154,7 +190,8 @@ class Harness:
             fallbacks=list(job.fallbacks),
             quality=quality,
             notes={
-                "stage_ms_basis": STAGE_MS_BASIS,
+                "stage_ms_basis": basis,
+                "vram_baseline_mb": vram_baseline(tel),
                 "mode": stats.mode,
                 "sync_mode": cuda_setup.APPLIED_MODE,
                 "throttle_reasons": throttle_names(getattr(tel, "throttle_bits", 0)),

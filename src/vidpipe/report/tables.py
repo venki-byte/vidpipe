@@ -29,6 +29,7 @@ class ConfigSummary:
     p95_ms: float
     stage_ms: dict[str, float]
     vram_peak_mb: int | None
+    vram_added_mb: int | None
     power_w: float | None
     temp_c_max: int | None
     throttled: bool | None
@@ -57,19 +58,34 @@ def _opt_median(values: list[float | None]) -> float | None:
     return median(xs) if xs else None
 
 
+def _added(run: RunResult) -> int | None:
+    """Device memory the run added above its starting baseline (None if not recorded)."""
+    base = run.notes.get("vram_baseline_mb")
+    if run.vram_peak_mb is None or not isinstance(base, int | float):
+        return None
+    return int(run.vram_peak_mb - base)
+
+
+def _run_gap_pct(run: RunResult) -> float:
+    """Stage-time sum versus frame time for one run, in percent of the frame time."""
+    frame_ms = 1000.0 / run.fps
+    stages = sum(float(getattr(run.stage_ms, s)) for s in STAGES if s != "queue_wait")
+    return 100.0 * (stages - frame_ms) / frame_ms
+
+
 def summarize_config(key: tuple[str, ...], runs: list[RunResult]) -> ConfigSummary:
-    """Summarise the runs of one configuration."""
+    """Summarise the runs of one configuration.
+
+    The stage-sum gap (sequential runs only) is computed per run, then the median is
+    taken, so a stage time is only ever compared with the frame time of the same run.
+    """
     fps = summarize([r.fps for r in runs])
     stage = {s: median([getattr(r.stage_ms, s) for r in runs]) for s in STAGES}
     throttle = [r.throttled for r in runs if r.throttled is not None]
     mode = str(runs[0].notes.get("mode", "sequential"))
     gap = None
-    if mode == "sequential" and fps.median > 0:
-        gap = (
-            100.0
-            * (sum(v for k, v in stage.items() if k != "queue_wait") - 1000.0 / fps.median)
-            / (1000.0 / fps.median)
-        )
+    if mode == "sequential" and all(r.fps > 0 for r in runs):
+        gap = median([_run_gap_pct(r) for r in runs])
     return ConfigSummary(
         key=key,  # type: ignore[arg-type]
         runs=len(runs),
@@ -77,6 +93,7 @@ def summarize_config(key: tuple[str, ...], runs: list[RunResult]) -> ConfigSumma
         p95_ms=median([r.frame_ms_p95 for r in runs]),
         stage_ms=stage,
         vram_peak_mb=_opt_max([r.vram_peak_mb for r in runs]),
+        vram_added_mb=_opt_max([_added(r) for r in runs]),
         power_w=_opt_median([r.power_w_mean for r in runs]),
         temp_c_max=_opt_max([r.temp_c_max for r in runs]),
         throttled=any(throttle) if throttle else None,
@@ -99,11 +116,19 @@ def _yes_no(value: bool | None) -> str:
     return NOT_MEASURED if value is None else ("yes" if value else "no")
 
 
+def _vram(s: ConfigSummary) -> str:
+    if s.vram_peak_mb is None:
+        return NOT_MEASURED
+    if s.vram_added_mb is None:
+        return str(s.vram_peak_mb)
+    return f"{s.vram_peak_mb} ({s.vram_added_mb})"
+
+
 def throughput_table(summaries: list[ConfigSummary]) -> str:
     """GitHub-flavoured Markdown table of throughput and hardware figures."""
     head = (
         "| Pipeline | Model | Preset | Clip | In codec | Runs | FPS median (95% CI) | CV | "
-        "p95 frame ms | Peak VRAM MB | Power W | Max temp C | Throttled |\n"
+        "p95 frame ms | Peak VRAM MB (added by run) | Power W | Max temp C | Throttled |\n"
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|"
     )
     rows = []
@@ -112,7 +137,7 @@ def throughput_table(summaries: list[ConfigSummary]) -> str:
         rows.append(
             f"| {pid} | {model} | {preset} | {clip} | {icodec} | {s.runs} | "
             f"{s.fps.median:.1f} ({s.fps.ci_low:.1f}-{s.fps.ci_high:.1f}) | {100 * s.fps.cv:.1f}% | "
-            f"{s.p95_ms:.1f} | {_fmt(s.vram_peak_mb, 'd')} | {_fmt(s.power_w)} | "
+            f"{s.p95_ms:.1f} | {_vram(s)} | {_fmt(s.power_w)} | "
             f"{_fmt(s.temp_c_max, 'd')} | {_yes_no(s.throttled)} |"
         )
     return "\n".join([head, *rows])

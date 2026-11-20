@@ -186,6 +186,7 @@ def run_overlapped(ex: Executor) -> RunStats:
                 with lock:
                     stats.frames_out += 1
                     stats.completions.append((o.index, time.perf_counter()))
+                    stats.group_cumulative.append(dict(stats.group_s))
                 try:
                     if ex.on_output is not None:
                         ex.on_output(o)

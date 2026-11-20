@@ -24,6 +24,7 @@ from typing import Any
 import torch
 
 from vidpipe import cuda_setup
+from vidpipe.bench.harness import vram_baseline
 from vidpipe.bench.schema import (
     Quality,
     ResultsFile,
@@ -184,6 +185,7 @@ def run_model_only(
                         "mode": "model_only",
                         "batch": batch,
                         "sync_mode": cuda_setup.APPLIED_MODE,
+                        "vram_baseline_mb": vram_baseline(tel),
                         "psnr_basis": "vs torch fp32, peak 1.0",
                         "throttle_reasons": throttle_names(tel.throttle_bits),
                     },

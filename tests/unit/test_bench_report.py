@@ -193,3 +193,46 @@ def test_latest_per_kind_picks_newest_of_each(tmp_path: Path) -> None:
         write_results(res, tmp_path / f"{name}.json")
     picked = [f.name for f, _ in latest_per_kind(tmp_path)]
     assert picked == ["20260101T000000Z-model-only-x.json", "20260102T000000Z-quick.json"]
+
+
+def test_stage_ms_over_the_measured_window_excludes_warmup_and_flush() -> None:
+    from vidpipe.bench.harness import STAGE_MS_BASIS, stage_ms_measured
+
+    # 5 frames, 1 warm-up: stage time per frame is 10 ms decode for frames 0..4,
+    # but frame 0 (warm-up) costs an extra 100 ms and the flush adds 50 ms encode.
+    cum, total = [], {"decode": 0.0, "encode": 0.0}
+    for k in range(5):
+        total["decode"] += 0.010 + (0.100 if k == 0 else 0.0)
+        total["encode"] += 0.002
+        cum.append(dict(total))
+    total["encode"] += 0.050  # end-of-stream flush, after the last completion
+    stats = RunStats(frames_out=5, completions=[(k, k * 0.012) for k in range(5)])
+    stats.group_s, stats.group_cumulative = dict(total), cum
+    stage, basis = stage_ms_measured(stats, warmup=1)
+    assert basis == STAGE_MS_BASIS
+    assert stage["decode"] == pytest.approx(10.0) and stage["encode"] == pytest.approx(2.0)
+
+
+def test_sequential_executor_records_one_snapshot_per_completion() -> None:
+    from collections.abc import Iterable
+    from fractions import Fraction
+
+    from vidpipe.pipeline.executor import Executor
+    from vidpipe.pipeline.stage import Item, Source, Stage
+
+    class Src(Source):
+        def items(self) -> Iterable[Item]:
+            for i in range(4):
+                yield Item(i, i, Fraction(1, 30), i)
+
+    class Pass(Stage):
+        name = "pass"
+        group = "infer"
+
+        def process(self, item: Item) -> Iterable[Item]:
+            return [item]
+
+    stats = Executor(Src(), [Pass()]).run("sequential")
+    assert len(stats.group_cumulative) == stats.frames_out == 4
+    infer = [c["infer"] for c in stats.group_cumulative]
+    assert infer == sorted(infer) and infer[-1] <= stats.group_s["infer"]

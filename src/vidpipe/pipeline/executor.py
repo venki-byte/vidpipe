@@ -69,6 +69,10 @@ class RunStats:
     ``stage_s`` is total seconds per stage name; ``group_s`` the same, summed
     per results-schema group. ``completions`` holds ``(frame_index,
     perf_counter)`` for every item the last stage emitted, in emission order.
+    ``group_cumulative[k]`` is a copy of ``group_s`` taken when completion ``k`` was
+    recorded; in sequential mode every stage has already logged its time for that item,
+    so differences between two snapshots give stage time for exactly the items in
+    between (used to exclude warm-up frames and the encoder's end-of-stream flush).
     """
 
     frames_out: int = 0
@@ -82,6 +86,7 @@ class RunStats:
     mode: str = "sequential"
     queue_wait_s: float = 0.0
     queue_stats: dict[str, QueueStats] = field(default_factory=dict)
+    group_cumulative: list[dict[str, float]] = field(default_factory=list)
 
     def add(self, name: str, group: str, seconds: float) -> None:
         """Accumulate ``seconds`` against a stage and its group."""
@@ -227,6 +232,7 @@ class Executor:
         if i == len(self.stages):
             stats.frames_out += 1
             stats.completions.append((item.index, time.perf_counter()))
+            stats.group_cumulative.append(dict(stats.group_s))
             try:
                 if self.on_output is not None:
                     self.on_output(item)
