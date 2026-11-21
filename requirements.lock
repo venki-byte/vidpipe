@@ -1,3 +1,6 @@
+# Exact versions verified on the development machine (see docs/versions.md).
+# torch comes from the PyTorch CUDA 12.6 index:
+--extra-index-url https://download.pytorch.org/whl/cu126
 annotated-doc==0.0.6
 annotated-types==0.8.0
 ast_serialize==0.13.1
