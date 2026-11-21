@@ -107,7 +107,8 @@ def quantize(
     import onnxruntime as ort
     from onnxruntime.quantization import CalibrationMethod, QuantFormat, QuantType, quantize_static
 
-    ort.preload_dlls()  # the calibration session needs the CUDA 13 libraries too
+    if hasattr(ort, "preload_dlls"):  # GPU package only; the CPU package has no CUDA libraries
+        ort.preload_dlls()  # the calibration session needs the CUDA 13 libraries too
     calibrate = {"minmax": CalibrationMethod.MinMax, "percentile": CalibrationMethod.Percentile}[
         method
     ]
