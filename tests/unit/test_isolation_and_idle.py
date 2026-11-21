@@ -100,3 +100,15 @@ def test_contention_rule_matches_the_measured_behaviour(tmp_path: Path) -> None:
     pressure = _run(100.0, False, 2).model_copy(update={"vram_peak_mb": 3990})
     h._note_contention(pressure, IdleState(True, 0.0, 2087.0, 3.0), 4096)
     assert pressure.notes["vram_pressure"] is True and pressure.notes["contended"] is True
+
+
+def test_a_run_with_a_long_frame_gap_is_flagged_and_contended(tmp_path: Path) -> None:
+    from vidpipe.bench.harness import Harness
+    from vidpipe.obs.nvml import IdleState
+
+    h = Harness(run_job=None, sampler_factory=None, environment_fn=None, clip_dir=tmp_path,  # type: ignore[arg-type]
+                out_dir=tmp_path, work_dir=tmp_path)  # fmt: skip
+    slept = _run(100.0, False, 0)
+    slept.notes["stalled"] = True  # set by _result when a frame gap exceeds STALL_GAP_S
+    h._note_contention(slept, IdleState(True, 0.0, 100.0, 3.0), 4096)
+    assert slept.notes["contended"] is True

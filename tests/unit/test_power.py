@@ -42,3 +42,12 @@ def test_linux_missing_sysfs_is_unknown(tmp_path: Path) -> None:
 
 def test_host_answer_is_tristate() -> None:
     assert on_mains_power() in (True, False, None)
+
+
+def test_keep_awake_is_a_safe_context_manager() -> None:
+    from vidpipe.obs.power import keep_awake
+
+    with keep_awake() as applied:
+        assert applied in (True, False)
+    with keep_awake():  # re-entrant use after release must also work
+        pass

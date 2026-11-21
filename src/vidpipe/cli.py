@@ -278,7 +278,10 @@ def bench(
             between_runs_hook=_free_gpu_memory if in_process else None,
             idle_check=wait_for_idle,
         )
-        typer.echo(str(harness.run(m, configs, runs)))
+        from vidpipe.obs.power import keep_awake
+
+        with keep_awake():
+            typer.echo(str(harness.run(m, configs, runs)))
     except EXPECTED_ERRORS as exc:
         raise fail(exc) from exc
 
@@ -317,11 +320,14 @@ def bench_model(
         if on_mains_power() is False:
             raise RuntimeError("running on battery; plug in the charger before benchmarking.")
         _prepare_cuda()
-        path = run_model_only(
-            model, preset, precision, tuple(runners.split(",")), runs, iters,
-            lambda: NvmlSampler(0.25), capture_environment, repo_root() / "results",
-            cooldown_s=cooldown, batch=batch,
-        )  # fmt: skip
+        from vidpipe.obs.power import keep_awake
+
+        with keep_awake():
+            path = run_model_only(
+                model, preset, precision, tuple(runners.split(",")), runs, iters,
+                lambda: NvmlSampler(0.25), capture_environment, repo_root() / "results",
+                cooldown_s=cooldown, batch=batch,
+            )  # fmt: skip
         typer.echo(str(path))
     except EXPECTED_ERRORS as exc:
         raise fail(exc) from exc

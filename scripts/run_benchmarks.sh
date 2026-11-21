@@ -5,6 +5,12 @@ set -u
 V=".venv/Scripts/vidpipe.exe"; [ -x "$V" ] || V="vidpipe"
 step() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || echo "!!! step failed: $*"; }
 
+# Benchmarks are only meaningful on mains power: wait for the charger instead of failing.
+PY=".venv/Scripts/python.exe"; [ -x "$PY" ] || PY="python"
+until "$PY" -c "from vidpipe.obs.power import on_mains_power as m; raise SystemExit(0 if m() else 1)"; do
+  echo "=== $(date -u +%H:%M:%S) waiting for mains power (plug in the charger)"; sleep 30
+done
+
 # Phase 5: matrix, twice (reproducibility: medians must agree within the measured CV)
 step $V bench --matrix quick
 step $V bench --matrix quick

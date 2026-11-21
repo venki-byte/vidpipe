@@ -18,6 +18,7 @@ memory a run itself added is ``vram_peak_mb - vram_baseline_mb``.
 
 from __future__ import annotations
 
+import itertools
 import logging
 import time
 from collections.abc import Callable
@@ -44,6 +45,7 @@ from vidpipe.obs.nvml import throttle_names
 log = logging.getLogger(__name__)
 
 STAGE_GROUPS = ("decode", "to_rgb", "infer", "to_nv12", "encode", "queue_wait")
+STALL_GAP_S = 5.0  # a gap between two frames this long means the run was interrupted
 VRAM_PRESSURE_FRACTION = 0.95  # device memory in use, as a fraction of the card, that pages
 STAGE_MS_BASIS = "measured_window"
 STAGE_MS_BASIS_FALLBACK = "all_frames_including_warmup"
@@ -161,6 +163,7 @@ class Harness:
                 "the clip is too short for this matrix."
             )
         fps, p50, p95 = frame_time_stats(times)
+        longest_gap = max(b - a for a, b in itertools.pairwise(times))
         stage, basis = stage_ms_measured(stats, warm)
         quality = Quality()
         if self.quality_fn is not None:
@@ -194,6 +197,8 @@ class Harness:
             quality=quality,
             notes={
                 "stage_ms_basis": basis,
+                "longest_frame_gap_s": round(longest_gap, 3),
+                "stalled": longest_gap > STALL_GAP_S,
                 "vram_baseline_mb": vram_baseline(tel),
                 "mode": stats.mode,
                 "sync_mode": getattr(job, "notes", {}).get("sync_mode") or cuda_setup.APPLIED_MODE,
@@ -206,12 +211,15 @@ class Harness:
 
         Measured on this laptop: memory merely *held* by other applications (2 GB by a
         browser) did not change throughput, while their *activity* halved it. A run is
-        therefore ``contended`` if the GPU was not idle before it started, or if device
+        therefore ``contended`` if the GPU was not idle before it started, if device
         memory reached ``VRAM_PRESSURE_FRACTION`` of the card during the run (WDDM then
-        pages to system memory). Activity that starts mid-run cannot be attributed; the
+        pages to system memory), or if two consecutive frames were more than
+        ``STALL_GAP_S`` apart (the machine slept or was otherwise interrupted). Activity that starts mid-run cannot be attributed; the
         pre-run check, interleaving and medians limit its effect.
         """
         if idle is None:
+            if result.notes.get("stalled"):
+                result.notes["contended"] = True
             return
         result.notes["pre_run_gpu_util"] = float(idle.gpu_util)
         result.notes["pre_run_vram_mb"] = float(idle.mem_used_mb)
@@ -222,7 +230,8 @@ class Harness:
             and result.vram_peak_mb >= VRAM_PRESSURE_FRACTION * card_mb
         )
         result.notes["vram_pressure"] = bool(pressure)
-        result.notes["contended"] = bool(not idle.idle or pressure)
+        stalled = bool(result.notes.get("stalled"))
+        result.notes["contended"] = bool(not idle.idle or pressure or stalled)
 
     def run(self, matrix: MatrixConfig, configs: list[RunSpec], runs: int | None = None) -> Path:
         """Run the interleaved schedule and write the results file; return its path."""

@@ -9,9 +9,11 @@ Ownership: no GPU resources. Pure CPU, safe to call from any thread.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import logging
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -59,6 +61,36 @@ def _linux_on_mains(root: Path = _LINUX_POWER_SUPPLY) -> bool | None:
             saw_battery = True
     # A machine with no battery at all (desktop, CI runner) is on mains by definition.
     return None if saw_battery else True
+
+
+# SetThreadExecutionState flags (winbase.h).
+_ES_CONTINUOUS = 0x80000000
+_ES_SYSTEM_REQUIRED = 0x00000001
+_ES_DISPLAY_REQUIRED = 0x00000002
+
+
+@contextlib.contextmanager
+def keep_awake() -> Iterator[bool]:
+    """Keep the machine (and display) awake for the duration of the block.
+
+    A laptop that sleeps, or drops into its screen-off low-power state, in the middle of a
+    benchmark run produces a meaningless measurement (observed: a run spanning an overnight
+    sleep). On Windows this uses ``SetThreadExecutionState``, which needs no administrator
+    rights and is undone when the block exits. Yields True if the request was applied; on
+    other platforms it does nothing and yields False.
+    """
+    applied = False
+    if sys.platform == "win32":
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined,unused-ignore]
+        flags = _ES_CONTINUOUS | _ES_SYSTEM_REQUIRED | _ES_DISPLAY_REQUIRED
+        applied = bool(kernel32.SetThreadExecutionState(flags))
+        if not applied:
+            log.warning("could not stop the system from sleeping during the benchmark")
+    try:
+        yield applied
+    finally:
+        if applied:
+            ctypes.windll.kernel32.SetThreadExecutionState(_ES_CONTINUOUS)  # type: ignore[attr-defined,unused-ignore]
 
 
 def on_mains_power() -> bool | None:

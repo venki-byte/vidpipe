@@ -133,6 +133,9 @@ EXPECTED_SEEDED_HASH = "7950eb8396d5929c3504e02d052815dc88a3fa5395f7ce4eeab3e903
 def test_cli_assets_verify_report_and_export_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import vidpipe.obs.power as power
+
+    monkeypatch.setattr(power, "on_mains_power", lambda: True)  # independent of the host's charger
     res = runner.invoke(cli.app, ["assets", "verify"])
     assert res.exit_code == 0 and "clips verified" in res.output
     res = runner.invoke(
