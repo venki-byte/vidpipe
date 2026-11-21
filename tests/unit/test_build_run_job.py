@@ -69,7 +69,11 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _spec(pid: str, model: str, tmp: Path, **kw: Any) -> JobSpec:
-    return JobSpec(load_pipeline_config(pid), model, tmp / "in.mp4", tmp / "out.mp4", **kw)
+    source = tmp / "in.mp4"
+    source.write_bytes(
+        b""
+    )  # placeholder: the fake decoder never reads it, the builder checks it exists
+    return JobSpec(load_pipeline_config(pid), model, source, tmp / "out.mp4", **kw)
 
 
 @pytest.mark.gpu

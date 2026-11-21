@@ -103,6 +103,11 @@ def build_pipeline(
 
     cfg = spec.pipeline
     _require_available(cfg)
+    if not spec.input_path.is_file():  # the user's mistake is reported before the environment's
+        raise FileNotFoundError(
+            f"input video {spec.input_path} not found. Generate the test clips with "
+            "`vidpipe assets make`."
+        )
     if not torch.cuda.is_available():
         raise NotAvailableError("CUDA is not available to PyTorch; run `vidpipe doctor`.")
     device = "cuda"

@@ -1,0 +1,19 @@
+# Coverage of the non-GPU code, as measured by CI (no GPU). The modules below cannot execute
+# without an NVIDIA GPU and its libraries; they are covered by the GPU test suite on the
+# development machine (`pytest` without `-m "not gpu"`). Everything else counts.
+[run]
+source = vidpipe
+branch = True
+omit =
+    */vidpipe/io/nvcodec.py
+    */vidpipe/color/kernels.py
+    */vidpipe/runners/ort_runner.py
+    */vidpipe/runners/trt_runner.py
+    */vidpipe/bench/model_only.py
+    */vidpipe/cuda_setup.py
+
+[report]
+exclude_lines =
+    pragma: no cover
+    if TYPE_CHECKING:
+    raise NotImplementedError

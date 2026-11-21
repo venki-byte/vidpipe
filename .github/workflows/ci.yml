@@ -29,4 +29,4 @@ jobs:
       - name: Type check
         run: mypy
       - name: Tests (no GPU)
-        run: pytest -m "not gpu" --cov=vidpipe --cov-report=term-missing
+        run: pytest -m "not gpu" --cov=vidpipe --cov-config=.coveragerc-cpu --cov-report=term-missing --cov-fail-under=80
