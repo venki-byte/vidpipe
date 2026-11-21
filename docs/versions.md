@@ -1,8 +1,8 @@
 # Versions
 
-What this machine is, and which library versions the code was verified against.
-Only values that were actually observed are recorded. "Not verified" means the library was not
-installed when the code was written, so no code has been written against its API yet.
+What this machine is, and the library versions the code was verified against. Every API used
+in `src/` was checked against these installed versions (docstrings, `inspect.signature`, the
+package's own source, and running it), not written from memory. Exact pins: `requirements.lock`.
 
 ## Machine (probed 2026-11-17)
 
@@ -11,33 +11,41 @@ installed when the code was written, so no code has been written against its API
 | OS | Microsoft Windows 11 Home Single Language, 10.0.26200 | `Get-CimInstance Win32_OperatingSystem` |
 | CPU | 11th Gen Intel Core i7-11800H, 8 cores / 16 threads | `Get-CimInstance Win32_Processor` |
 | RAM | 15.7 GB | `Win32_ComputerSystem.TotalPhysicalMemory` |
-| GPU | NVIDIA GeForce RTX 3050 Ti Laptop GPU | `nvidia-smi --query-gpu=name` |
-| VRAM | 4096 MiB | `nvidia-smi --query-gpu=memory.total` |
-| Driver | 592.00 (minimum for PyNvVideoCodec on Windows per PLAN.md: 531.61) | `nvidia-smi` |
-| Driver CUDA level | 13.1 | `nvidia-smi` header |
+| GPU | NVIDIA GeForce RTX 3050 Ti Laptop GPU (Ampere, sm_86) | `nvidia-smi`, `torch.cuda.get_device_capability()` |
+| VRAM | 4096 MiB (planning budget 3.2 GB) | `nvidia-smi --query-gpu=memory.total` |
+| Driver | 592.00 (CUDA 13.1 level); PyNvVideoCodec minimum on Windows is 531.61 | `nvidia-smi` |
+| NVENC / NVDEC | HEVC and H.264 encode (min 129x33 HEVC, 145x49 H.264); 10-bit encode supported | `PyNvVideoCodec.GetEncoderCaps` |
 | Python | 3.12.5 | `py -3.12 --version` |
-| git | 2.45.2.windows.1 | `git --version` |
-| FFmpeg | not installed | `Get-Command ffmpeg` found nothing |
-| Power | on mains (battery status 2, 100%) | `Win32_Battery` |
+| FFmpeg binary | not installed (PyAV bundles the FFmpeg libraries it needs) | `Get-Command ffmpeg` |
 
-VRAM planning budget: 3.2 GB peak (CLAUDE.md).
+## Libraries (verified)
 
-## Libraries
-
-| Library | Version | Status |
+| Library | Version | Notes from verification |
 | --- | --- | --- |
-| torch | 2.14.1+cu126 | Installed. `torch.cuda.is_available()` is True; reports CUDA 12.6, cuDNN 9.10.2 (`91002`); sees the GPU by name. |
-| onnxruntime-gpu | 1.32.0 offered by pip | Not installed. Not verified. CUDA/cuDNN compatibility with torch cu126 still to be resolved. |
-| tensorrt-cu12 | 11.4.0.106 offered by pip | Not installed (download did not complete). Not verified. |
-| PyNvVideoCodec | 2.2.4 offered by pip | Not installed. Not verified. |
-| cupy-cuda12x | 14.2.0 offered by pip | Not installed. Not verified. |
-| av (PyAV) | — | Not installed. I/O code is written but has not been executed. |
-| numpy, pydantic 2.14.3, typer 0.29.1, pyyaml, pytest 9.2.0, ruff, mypy 2.4.1 | — | Installed; the CPU suite runs on them. |
+| torch | 2.14.1+cu126 | From `https://download.pytorch.org/whl/cu126`. CUDA 12.6, cuDNN 9.10.2. `torch.onnx.export` signature checked (`dynamo`, `dynamic_axes`). |
+| onnxruntime-gpu | 1.32.0 | Built for CUDA 13. Needs `pip install "onnxruntime-gpu[cuda,cudnn]==1.32.0"` and `onnxruntime.preload_dlls()` next to torch cu126. IO binding, `quantize_static` (Q/DQ, `calibration_cache_path`, `QuantizeBias`) checked. |
+| TensorRT (native runner) | tensorrt-cu12 11.5.0.63 | No FP16/INT8 builder flags; `STRONGLY_TYPED` networks, `set_tensor_address`, `execute_async_v3`, `EngineInspector`, `MemoryPoolType.WORKSPACE`. |
+| TensorRT (ORT's TensorRT EP) | tensorrt-cu12-libs 10.16.1.11 | Isolated in `artifacts/trt10`: `pip install --no-deps --target artifacts/trt10 --index-url https://pypi.nvidia.com tensorrt-cu12-libs==10.16.1.11` (public, no login). |
+| PyNvVideoCodec | 2.2.4 | Demuxer iteration, `Decode`/drain with empty `PacketData`, CAI plane views with strides, `CreateEncoder(width, height, "NV12", False, codec=, bf=, gop=, colorspace=)`, `Encode` takes an object whose `cuda()` returns planes; must be imported after torch. |
+| cupy-cuda12x | 14.2.0 | `RawKernel` compiles with NVRTC; `Stream.from_external(torch_stream)`; zero-copy `cp.asarray(tensor)`. |
+| av (PyAV) | 19.0.2 | Filter graph sources (`av.filter.filters_available`), encoders libx264/libx265, plane `line_size`, `add_stream_from_template`. |
+| onnx / onnxscript | 1.23.2 / 0.7.2 | Export and graph inspection. |
+| nvidia-ml-py | 13.615.71 | Installed; telemetry uses `nvidia-smi` (verified field names), the NVML backend is optional. |
+| numpy, pydantic, typer, matplotlib, psutil | see `requirements.lock` | |
+| Dev tools | pytest 9.2.0, ruff, mypy 2.4.1 | |
 
-## Notes
+## Process-level layout
 
-- PyTorch was installed from `https://download.pytorch.org/whl/cu126`. The `cu128` index
-  offered up to 2.11.0 and `cu126` up to 2.14.1 at the time; `cu126` was chosen for the newer
-  torch build.
-- The lock file (`requirements.lock`) does not exist yet. It is written from `pip freeze` once
-  every package is installed and `vidpipe doctor` passes.
+CUDA 12 (torch, TensorRT 11) and CUDA 13 (ONNX Runtime) libraries, and TensorRT 10 (ORT's TensorRT EP) and 11 (native runner), share one process. Their DLL names differ by major version. Rules: import torch before PyNvVideoCodec; call `onnxruntime.preload_dlls()` before creating ORT sessions; preload TensorRT 10 (including `nvinfer_builder_resource_sm86_10.dll`) before an ORT TensorRT session. See ADR 0009 and `docs/blockers.md`.
+
+## Reproducing the environment
+
+```
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+pip install -r requirements.lock
+pip install -e . --no-deps
+# optional, only for ORT's TensorRT EP experiment:
+pip install --no-deps --target artifacts/trt10 --index-url https://pypi.nvidia.com tensorrt-cu12-libs==10.16.1.11
+```
