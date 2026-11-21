@@ -5,4 +5,4 @@ Importing this package never imports a GPU library. Every GPU dependency
 module that needs it, so the CPU-only parts work on a machine with no GPU.
 """
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vidpipe"
-version = "0.0.1"
+version = "0.1.0"
 description = "A zero-copy GPU video inference pipeline with a reproducible benchmark."
 readme = "README.md"
 license = { text = "MIT" }
@@ -27,14 +27,16 @@ dependencies = [
 [project.optional-dependencies]
 # Needs an NVIDIA GPU. Install torch from the PyTorch CUDA index first.
 gpu = [
-    "onnxruntime-gpu",
+    "onnxruntime-gpu[cuda,cudnn]",  # built for CUDA 13; the extras bring its runtime (ADR 0009)
     "tensorrt-cu12",
     "PyNvVideoCodec",
     "cupy-cuda12x",
     "nvidia-ml-py",
+    "psutil",
 ]
 dev = [
     "pytest",
+    "psutil",
     "pytest-cov",
     "ruff",
     "mypy",
