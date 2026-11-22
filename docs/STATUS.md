@@ -1,20 +1,21 @@
 # STATUS
 
-Last updated: 2026-11-17
+Last updated: 2026-11-22. Version 0.1.0, tagged `v0.1.0`.
 
-## Where the work stands
-Everything that needs no large download is written, tested and committed. 373 tests pass (4 skipped pending `av`/`onnx`), coverage 84%; `ruff` and strict `mypy` are clean. Stress scenarios pass 50 consecutive repetitions.
+## State: all phases 0-7 complete
 
-| Phase | State |
-| --- | --- |
-| 0 Environment and scaffold | Partial: torch works; ORT, TensorRT, PyNvVideoCodec, CuPy, PyAV not installed; 4 doctor checks fail on purpose |
-| 1 Assets, CPU baseline | Code written; blocked on PyAV (clips cannot be generated) |
-| 2 Models and runners | Models and TorchRunner done; ONNX export written but untested; ORT/TRT runners not started |
-| 3 GPU decode / colour / encode | Torch-op colour done and GPU-tested; NVDEC/NVENC/fused kernel not started |
-| 4 Executor | Done and stress-tested; resume end-to-end test needs real clips |
-| 5 Observability and harness | Done and unit-tested; no real benchmark has run |
-| 6 Optimisation study | Not started |
-| 7 Release | Docs partly written |
+| Phase | State | Record |
+| --- | --- | --- |
+| 0 Environment and scaffold | Complete; `vidpipe doctor` OK (only the optional FFmpeg binary is absent) | [phase-0](phases/phase-0.md) |
+| 1 Assets, CPU baseline, correctness tools | Complete | [phase-1](phases/phase-1.md) |
+| 2 Models and runners | Complete | [phase-2](phases/phase-2.md) |
+| 3 GPU decode, colour, encode | Complete; identity suite 20/20 | [phase-3](phases/phase-3.md) |
+| 4 Executor, failure handling | Complete; E = D byte-identical, stress 50x, hard-kill resume | [phase-4](phases/phase-4.md) |
+| 5 Observability and harness | Complete; reproducibility 15/20 within CV (explained) | [phase-5](phases/phase-5.md) |
+| 6 Optimisation study | Complete; 11 experiments, roofline note | [phase-6](phases/phase-6.md) |
+| 7 Hardening and release | Complete | [phase-7](phases/phase-7.md) |
 
-## Next step
-Follow [pending.md](../pending.md): install the packages on a fast connection, then verify and write the library-dependent parts.
+Tests: 495+ in the full suite on this machine (unit, stress, GPU); CPU suite passes in a CPU-only environment as CI runs it, with 83.8% coverage of non-GPU code.
+
+## Next steps (optional, phase 8 stretch and follow-ups)
+See [pending.md](../pending.md).
