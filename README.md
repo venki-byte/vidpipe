@@ -301,7 +301,7 @@ power-cap or thermal bits were set during the run.
 
 ```
 py -3.12 -m venv .venv                      # Linux: python3.12 -m venv .venv
-.venv\Scriptsctivate                      # Linux: source .venv/bin/activate
+.venv\Scripts\activate                      # Linux: source .venv/bin/activate
 pip install -r requirements.lock            # exact versions, including torch cu126
 pip install -e . --no-deps
 vidpipe doctor                              # tests the GPU, drivers, codecs and libraries
