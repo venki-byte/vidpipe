@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "created": "2026-11-22T15:09:34+00:00",
+  "git_commit": "39924a48f68164d090d13d63ba0a005ea0351cb2",
+  "command": "vidpipe bench-model --model srvgg_x4 --preset p1080 --precision fp16",
+  "environment": {
+    "os": "Windows 11 (10.0.26200)",
+    "python": "3.12.5",
+    "cpu": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+    "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+    "vram_mb": 4096,
+    "driver": "592.00",
+    "torch": "2.14.1+cu126",
+    "onnxruntime": "1.32.0",
+    "tensorrt": "11.5.0.63",
+    "pynvvideocodec": "2.2.4",
+    "cupy": "14.2.0",
+    "av": "19.0.2",
+    "on_mains_power": true
+  },
+  "runs": [
+    {
+      "pipeline": "model:torch",
+      "model": "srvgg_x4",
+      "precision": "fp16",
+      "preset": "p1080",
+      "clip": "none",
+      "input_codec": "none",
+      "output_codec": "none",
+      "run_index": 0,
+      "frames": 10,
+      "warmup_frames": 30,
+      "fps": 1.1536871269506555,
+      "frame_ms_p50": 866.9591500074603,
+      "frame_ms_p95": 867.5880549795693,
+      "wall_s": null,
+      "stage_ms": {
+        "decode": 0.0,
+        "to_rgb": 0.0,
+        "infer": 866.7861299996729,
+        "to_nv12": 0.0,
+        "encode": 0.0,
+        "queue_wait": 0.0
+      },
+      "vram_peak_mb": 1256,
+      "torch_peak_mb": 1045,
+      "power_w_mean": 46.60424460431655,
+      "temp_c_max": 88,
+      "gpu_util_mean": 99.07913669064749,
+      "dec_util_mean": null,
+      "enc_util_mean": null,
+      "throttled": true,
+      "fallbacks": [],
+      "quality": {
+        "psnr_vs_reference_db": 63.78509090521105,
+        "ssim_vs_reference": null,
+        "frames_compared": null
+      },
+      "notes": {
+        "mode": "model_only",
+        "batch": 1,
+        "sync_mode": "blocking",
+        "vram_baseline_mb": 1256,
+        "pre_run_gpu_util": 0.0,
+        "idle_wait_s": 3.0,
+        "contended": false,
+        "psnr_basis": "vs torch fp32, peak 1.0",
+        "throttle_reasons": "sw_thermal"
+      }
+    },
+    {
+      "pipeline": "model:trt",
+      "model": "srvgg_x4",
+      "precision": "fp16",
+      "preset": "p1080",
+      "clip": "none",
+      "input_codec": "none",
+      "output_codec": "none",
+      "run_index": 0,
+      "frames": 10,
+      "warmup_frames": 30,
+      "fps": 2.8433828339412797,
+      "frame_ms_p50": 349.1287500364706,
+      "frame_ms_p95": 362.2486999869579,
+      "wall_s": null,
+      "stage_ms": {
+        "decode": 0.0,
+        "to_rgb": 0.0,
+        "infer": 351.6937600041274,
+        "to_nv12": 0.0,
+        "encode": 0.0,
+        "queue_wait": 0.0
+      },
+      "vram_peak_mb": 3130,
+      "torch_peak_mb": 586,
+      "power_w_mean": 40.05536697247706,
+      "temp_c_max": 89,
+      "gpu_util_mean": 67.39908256880734,
+      "dec_util_mean": null,
+      "enc_util_mean": null,
+      "throttled": true,
+      "fallbacks": [],
+      "quality": {
+        "psnr_vs_reference_db": 53.50367291315386,
+        "ssim_vs_reference": null,
+        "frames_compared": null
+      },
+      "notes": {
+        "mode": "model_only",
+        "batch": 1,
+        "sync_mode": "blocking",
+        "vram_baseline_mb": 722,
+        "pre_run_gpu_util": 0.0,
+        "idle_wait_s": 2.0,
+        "contended": false,
+        "psnr_basis": "vs torch fp32, peak 1.0",
+        "throttle_reasons": "sw_power_cap,sw_thermal"
+      }
+    }
+  ],
+  "failures": []
+}

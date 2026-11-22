@@ -1,0 +1,35 @@
+{
+  "kind": "roofline",
+  "created": "2026-11-22T15:59:09+00:00",
+  "git_commit": "39924a48f68164d090d13d63ba0a005ea0351cb2",
+  "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "measured_ceilings": {
+    "dram_bandwidth_gbs": 178.63304959873784,
+    "fp16_matmul_tflops": 14.58571306153691,
+    "fp32_matmul_tflops": 4.391941380187632,
+    "ridge_point_fp16_flop_per_byte": 81.65181691910144
+  },
+  "model_p540_fp16": {
+    "gflops_per_frame": 1253.5160832,
+    "min_activation_mb_per_frame": 4432.32,
+    "arithmetic_intensity_flop_per_byte": 282.8126315789474,
+    "trt_latency_ms_p50": 86.36355004273355,
+    "latency_source": "20261122T143703Z-model-only-srvgg_x4-p540-fp16.json",
+    "achieved_tflops": 14.514411260071496
+  },
+  "colour_1080p": {
+    "torch_ops": {
+      "to_rgb_ms": 3.5517441034317017,
+      "to_nv12_ms": 3.6325600147247314,
+      "to_rgb_gbs": 4.378693832411414,
+      "to_nv12_gbs": 4.28127819966066
+    },
+    "fused_kernel": {
+      "to_rgb_ms": 0.20467199385166168,
+      "to_nv12_ms": 0.15667200088500977,
+      "to_rgb_gbs": 75.98499290172296,
+      "to_nv12_gbs": 99.26470532162585
+    }
+  },
+  "colour_arithmetic_intensity_flop_per_byte": 2.8
+}
