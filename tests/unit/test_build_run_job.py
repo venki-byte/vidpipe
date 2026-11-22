@@ -140,8 +140,18 @@ def test_cli_assets_verify_report_and_export_errors(
     import vidpipe.obs.power as power
 
     monkeypatch.setattr(power, "on_mains_power", lambda: True)  # independent of the host's charger
+    import vidpipe.assets as assets
+    import vidpipe.config as config
+
+    # Independent of this machine's generated clips (they are git-ignored; CI has none).
+    monkeypatch.setattr(config, "default_clip_dir", lambda: tmp_path)
+    monkeypatch.setattr(assets, "load_manifest", lambda path=None: {})
     res = runner.invoke(cli.app, ["assets", "verify"])
-    assert res.exit_code == 0 and "clips verified" in res.output
+    assert res.exit_code == 0 and "0/0 clips verified" in res.output
+    listed = {"clips": {"missing.mp4": {"sha256": "0" * 64}}}
+    monkeypatch.setattr(assets, "load_manifest", lambda path=None: listed)
+    res = runner.invoke(cli.app, ["assets", "verify"])
+    assert res.exit_code == 1 and "missing.mp4" in res.output
     res = runner.invoke(
         cli.app, ["run", "-p", "A", "-m", "bogus", "-i", str(tmp_path / "x"), "-o", "o"]
     )
