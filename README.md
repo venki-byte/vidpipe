@@ -290,68 +290,90 @@ Per-stage time per frame (ms):
 | experiments/A_pinned | srvgg_x4 | p540 | testsrc2 | 0.88 | 3.88 | 358.32 | 16.20 | 13.31 | 0.00 | -0.3% |
 <!-- RESULTS:END -->
 
+How to read the block above: the highlights compare the slowest and fastest measured
+pipeline per model; `quick` is the reduced benchmark matrix (the latest of two passes);
+`model-only-*` time the model alone on a resident GPU tensor; `exp-*` are the one-change
+experiments explained in [docs/perf-log.md](docs/perf-log.md). "Added by run" is the VRAM a
+run allocated above what was in use when it started; "Throttled" means the GPU's own
+power-cap or thermal bits were set during the run.
+
 ## Quick start
 
 ```
 py -3.12 -m venv .venv                      # Linux: python3.12 -m venv .venv
-.venv\Scripts\activate                      # Linux: source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cu126
-pip install -e ".[gpu,dev]"
-vidpipe doctor                              # tests the GPU, drivers, codecs, libraries
+.venv\Scriptsctivate                      # Linux: source .venv/bin/activate
+pip install -r requirements.lock            # exact versions, including torch cu126
+pip install -e . --no-deps
+vidpipe doctor                              # tests the GPU, drivers, codecs and libraries
 vidpipe assets make                         # generate the synthetic test clips
-vidpipe run -p B -m identity -i artifacts/clips/testsrc2_p1080_h264.mp4 -o out.mp4
+vidpipe assets fetch                        # public Real-ESRGAN weights, checked by SHA-256
+vidpipe run -p D -m srvgg_x4 -i artifacts/clips/testsrc2_p540_h264.mp4 -o out.mp4
 ```
+
+`vidpipe run --chunk-frames 120 ...` processes in resumable chunks; `vidpipe trace ...` writes a
+Chrome trace for Perfetto. ONNX Runtime's TensorRT provider (one experiment only) needs the extra
+TensorRT 10 install described in [docs/versions.md](docs/versions.md).
 
 ## The five variants
 
 All five do the same job on the same clip with the same model. Each differs from the
 previous by one idea, so the benchmark isolates what each idea is worth. They are
-configurations (`configs/pipelines/*.yaml`) of one executor and one set of stages.
+configurations (`configs/pipelines/*.yaml`) of one executor and one set of stages; the
+one-change experiment configurations live in `configs/pipelines/experiments/`.
 
 | ID | Name | Decode | Preprocess | Inference | Encode | Execution |
 | --- | --- | --- | --- | --- | --- | --- |
 | A | `cpu_io_naive` | CPU | NumPy float32, pageable upload | PyTorch FP32 | CPU | Sequential |
 | B | `cpu_io_tuned` | CPU | uint8 pinned upload, GPU convert | PyTorch FP16 | CPU | Sequential |
-| C | `gpu_io_ort` | NVDEC | GPU convert | ONNX Runtime CUDA, FP16 | NVENC | Sequential |
+| C | `gpu_io_ort` | NVDEC | GPU convert | ONNX Runtime CUDA, FP16, IO binding | NVENC | Sequential |
 | D | `gpu_io_trt` | NVDEC | GPU convert | TensorRT FP16 | NVENC | Sequential |
 | E | `gpu_io_trt_overlap` | NVDEC | GPU convert | TensorRT FP16 | NVENC | Overlapped |
 
-Current implementation status: A and B run; C, D, E fail loudly until their libraries are
-installed and verified. See [docs/STATUS.md](docs/STATUS.md).
+In C, D and E only compressed packets cross between host and GPU.
 
 ## How to reproduce
 
 ```
 vidpipe doctor
-vidpipe assets make
-vidpipe bench --matrix default      # on mains power; interleaved, 5 runs per configuration
+vidpipe assets make && vidpipe assets fetch
+bash scripts/run_benchmarks.sh      # every results file; waits for mains power, keeps the machine awake
 vidpipe report                      # regenerates the Results block above and the charts
 ```
 
-`vidpipe bench` writes one JSON file per invocation into `results/` (schema in
-[ADR 0007](docs/adr/0007-results-schema-and-generated-readme.md)). Nothing in this README or
-in `docs/` quotes a number that is not in one of those files.
+Each benchmark step writes one JSON file into `results/` (schema in
+[ADR 0007](docs/adr/0007-results-schema-and-generated-readme.md)), recording the git commit it
+ran from. Nothing in this README or in `docs/` quotes a number that is not in one of those files.
+`vidpipe bench --matrix default` runs the full PLAN matrix (5 runs, 660 frames per run); it was
+not run here because variant A alone makes it many hours long ([docs/blockers.md](docs/blockers.md)).
 
 ## Limits and non-goals
 
-- One NVIDIA GPU (RTX 3050 Ti Laptop, 4 GB), Windows. Results on other cards, drivers or
-  operating systems will differ; a Linux or WSL parity check is a stretch goal.
-- Workloads are planned for a 3.2 GB VRAM peak. Whether `p720` and `p1080` super-resolution
-  fit is to be measured and recorded, not assumed.
-- The card encodes H.264 and HEVC only; output is HEVC.
-- Chroma is upsampled nearest-neighbour and downsampled by box mean (ADR 0006): identical in
-  every variant, so it does not bias the comparison, but it is not what a player does.
-- Until the public weights are downloaded and pinned, `srvgg_x4` runs with seeded random
-  weights of identical compute cost; every such result records that fallback.
+- One NVIDIA GPU (RTX 3050 Ti Laptop, 4 GB), Windows 11. Results on other cards, drivers or
+  operating systems will differ.
+- Laptop conditions: GPU-heavy runs hit the GPU's power cap and often its thermal limit; numbers
+  describe the sustained, hot state. Results from different sessions drift more than results
+  within one session ([docs/phases/phase-5.md](docs/phases/phase-5.md)); compare configurations
+  inside one results file.
+- Workloads are planned for a 3.2 GB VRAM peak; the measured peaks are in the results files.
+- The card encodes H.264 and HEVC only; output is HEVC, 8-bit (10-bit input is decoded).
+- Converting through RGB clamps out-of-gamut Y'CbCr, and chroma is upsampled nearest-neighbour
+  and downsampled by box mean (ADR 0006): identical in every variant, so the comparison is fair,
+  but an identity pipeline is not lossless for saturated content.
+- The fused colour kernel is measured as an experiment; the standard variants C-E still use the
+  PyTorch-op conversion.
 - Training models, image-quality competition with commercial upscalers, other GPUs or a user
   interface are non-goals.
 
 ## Documentation
 
-[ARCHITECTURE.md](ARCHITECTURE.md), [docs/adr/](docs/adr/) (decisions),
-[docs/explain/](docs/explain/) (how each module works, with study questions),
-[docs/perf-log.md](docs/perf-log.md) (experiments, including negative ones),
-[docs/phases/](docs/phases/) (what was built per phase).
+- [ARCHITECTURE.md](ARCHITECTURE.md): data flow, ownership, threading and streams.
+- [docs/perf-log.md](docs/perf-log.md): eleven measured experiments, including negative ones, and the roofline note.
+- [docs/adr/](docs/adr/): ten decision records.
+- [docs/explain/](docs/explain/): how each core module works, what breaks if done the obvious way, study questions.
+- [docs/phases/](docs/phases/): what was built per phase and how each acceptance criterion was met.
+- [docs/blockers.md](docs/blockers.md): problems met, evidence, and fixes or fallbacks.
+- [docs/versions.md](docs/versions.md): the machine and every verified library version.
+- [docs/blog-post.md](docs/blog-post.md): a narrative write-up.
 
 ## Licence
 
