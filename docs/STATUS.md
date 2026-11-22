@@ -15,7 +15,7 @@ Last updated: 2026-11-22. Version 0.1.0, tagged `v0.1.0`.
 | 6 Optimisation study | Complete; 11 experiments, roofline note | [phase-6](phases/phase-6.md) |
 | 7 Hardening and release | Complete | [phase-7](phases/phase-7.md) |
 
-Tests: 495+ in the full suite on this machine (unit, stress, GPU); CPU suite passes in a CPU-only environment as CI runs it, with 83.8% coverage of non-GPU code.
+Tests: 496 passed in the full suite on this machine (unit, stress, GPU; final commit); CPU suite passes in a CPU-only environment as CI runs it, with 83.8% coverage of non-GPU code.
 
 ## Next steps (optional, phase 8 stretch and follow-ups)
 See [pending.md](../pending.md).
