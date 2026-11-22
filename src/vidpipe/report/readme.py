@@ -59,6 +59,14 @@ def latest_per_kind(results_dir: Path) -> list[tuple[Path, ResultsFile]]:
     return [(f, read_results(f)) for _, f in sorted(latest.items())]
 
 
+def _short(error: str, limit: int = 120) -> str:
+    """First line of an error, cut to ``limit`` characters (the full text stays in the JSON)."""
+    first = error.strip().splitlines()[0] if error.strip() else ""
+    if first.startswith("TimeoutExpired"):
+        return "TimeoutExpired: the benchmark worker did not finish (machine suspended or hung)"
+    return first if len(first) <= limit else first[: limit - 3] + "..."
+
+
 def render_block(found: tuple[Path, ResultsFile] | None, image_dir: str | None = None) -> str:
     """Markdown for the results block."""
     if found is None:
@@ -83,10 +91,44 @@ def render_block(found: tuple[Path, ResultsFile] | None, image_dir: str | None =
         parts += ["", "Fallbacks recorded in these runs:", "", notes]
     if res.failures:
         parts += ["", f"{len(res.failures)} run(s) failed and are excluded:", ""]
-        parts += [f"- {f['config']} run {f['run']}: {f['error']}" for f in res.failures]
+        parts += [f"- {f['config']} run {f['run']}: {_short(f['error'])}" for f in res.failures]
     if image_dir and summaries:
         parts += ["", f"![time per stage]({image_dir}/stages.png)", f"![FPS]({image_dir}/fps.png)"]
     return "\n".join(parts)
+
+
+def highlights(files: list[tuple[Path, ResultsFile]]) -> str:
+    """Generated headline: per model and preset, slowest vs fastest pipeline configuration.
+
+    Uses every pipeline result (matrix and experiment files), medians of clean runs. Each
+    figure names its file, so the headline can be checked like the tables below it.
+    """
+    best: dict[tuple[str, str], tuple[float, str, str]] = {}
+    worst: dict[tuple[str, str], tuple[float, str, str]] = {}
+    for path, res in files:
+        for s in summarize_all(res.runs):
+            pid, model, preset, clip, _codec, _out, _prec = s.key
+            if clip == "none":  # model-only studies are not end-to-end pipelines
+                continue
+            entry = (s.fps.median, pid, path.name)
+            key = (model, preset)
+            if key not in best or entry[0] > best[key][0]:
+                best[key] = entry
+            if key not in worst or entry[0] < worst[key][0]:
+                worst[key] = entry
+    if not best:
+        return ""
+    lines = [
+        "| Model | Preset | Slowest pipeline (FPS) | Fastest pipeline (FPS) | Speed-up |",
+        "|---|---|---|---|---|",
+    ]
+    for key in sorted(best):
+        (bf, bp, bfile), (wf, wp, wfile) = best[key], worst[key]
+        lines.append(
+            f"| {key[0]} | {key[1]} | {wp}: {wf:.1f} (`{wfile}`) | {bp}: {bf:.1f} (`{bfile}`) | "
+            f"{bf / wf:.1f}x |"
+        )
+    return "\n".join(lines)
 
 
 def replace_block(readme_text: str, block: str) -> str:
@@ -127,6 +169,13 @@ def update_readme(readme: Path, results_dir: Path, image_dir: Path | None = None
         block = render_block(every[0], rel_images if every[0] is chart_source else None)
     else:
         sections = []
+        head = highlights(every)
+        if head:
+            sections.append(
+                "### Highlights\n\nMedian end-to-end FPS, clean runs only, from the files named. "
+                "Results from different files are separate sessions; on this laptop differences "
+                f"under about 5% between files are not meaningful (see docs/phases/phase-5.md).\n\n{head}"
+            )
         for fr in every:
             images = rel_images if fr is chart_source else None
             sections.append(f"### {_kind(fr[0])}\n\n{render_block(fr, images)}")

@@ -110,3 +110,32 @@ def test_readme_sections_put_the_matrix_first_and_attach_charts_to_it(tmp_path: 
     assert text.index("### quick") < text.index("### model-only-x")
     charts_at = text.index("docs/img/fps.png")
     assert text.index("### quick") < charts_at < text.index("### model-only-x")
+
+
+def test_highlights_pick_slowest_and_fastest_pipeline_per_model(tmp_path: Path) -> None:
+    from vidpipe.bench.schema import Environment, ResultsFile
+    from vidpipe.report.readme import highlights
+
+    env = Environment(os="t", python="3.12", gpu="g", vram_mb=1, driver="d")
+    a = [_run("A", 2.0 + 0.1 * i, i) for i in range(3)]
+    d = [_run("D", 100.0 + i, i) for i in range(3)]
+    k = [_run("experiments/D_kernel", 300.0 + i, i) for i in range(3)]
+    m = [r.model_copy(update={"pipeline": "model:trt", "clip": "none", "fps": 999.0}) for r in d]
+    files = [
+        (
+            tmp_path / "1-quick.json",
+            ResultsFile(created="c", git_commit="x", environment=env, runs=a + d),
+        ),
+        (
+            tmp_path / "2-exp-color.json",
+            ResultsFile(created="c", git_commit="x", environment=env, runs=k),
+        ),
+        (
+            tmp_path / "3-model-only.json",
+            ResultsFile(created="c", git_commit="x", environment=env, runs=m),
+        ),
+    ]
+    text = highlights(files)
+    assert "A: 2.1 (`1-quick.json`)" in text
+    assert "experiments/D_kernel: 301.0 (`2-exp-color.json`)" in text
+    assert "143.3x" in text and "999" not in text  # model-only files are not pipelines
