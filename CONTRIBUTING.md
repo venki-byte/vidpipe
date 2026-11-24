@@ -1,7 +1,7 @@
 # Contributing
 
-The working rules for this repository are in [CLAUDE.md](CLAUDE.md); the specification and the
-order of work are in [PLAN.md](PLAN.md). This page is the short version for a human contributor.
+This page lists the working rules for this repository; the design is in [ARCHITECTURE.md](ARCHITECTURE.md)
+and the per-phase records are in [docs/phases/](docs/phases/).
 
 ## Set up
 

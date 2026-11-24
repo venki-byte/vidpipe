@@ -18,4 +18,6 @@ Last updated: 2026-11-22. Version 0.1.0, tagged `v0.1.0`.
 Tests: 496 passed in the full suite on this machine (unit, stress, GPU; final commit); CPU suite passes in a CPU-only environment as CI runs it, with 83.8% coverage of non-GPU code.
 
 ## Next steps (optional, phase 8 stretch and follow-ups)
-See [pending.md](../pending.md).
+Optional follow-ups: run the full default matrix, make the fused colour kernel the default for C-E,
+use CUDA events for the stream hand-off, and the stretch items from the plan (C++ queue and pool,
+Triton export, Linux/WSL check, NVENC 10-bit output).

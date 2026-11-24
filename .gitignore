@@ -29,3 +29,11 @@ artifacts/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Working notes and planning files kept locally, not published
+CLAUDE.md
+PLAN.md
+pending.md
+readme_ai.txt
+.claude/
+artifacts/
