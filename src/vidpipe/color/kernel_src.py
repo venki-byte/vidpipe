@@ -1,7 +1,7 @@
 """CUDA C source for the fused colour-conversion kernels (compiled by CuPy/NVRTC).
 
 Both kernels are single-pass and use 64-bit (``long long``) arithmetic for every index and
-byte offset (CLAUDE.md rule). Constants are passed as arguments from
+byte offset (engineering standards). Constants are passed as arguments from
 ``vidpipe.color.spec.ycbcr_to_rgb_affine`` / ``rgb_to_ycbcr_affine``, so the kernel and
 the NumPy reference share one definition of the maths.
 

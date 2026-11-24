@@ -1,6 +1,6 @@
 """Pre-commit hook: refuse to commit any file larger than 1 MB.
 
-CLAUDE.md forbids committing weights, videos, engines or large results. This is
+Repository rules forbid committing weights, videos, engines or large results. This is
 the mechanical guard behind that rule.
 """
 

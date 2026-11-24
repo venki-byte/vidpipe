@@ -12,7 +12,7 @@ dist/
 htmlcov/
 coverage.xml
 
-# Generated or fetched binaries: never committed (CLAUDE.md, "Git and documentation")
+# Generated or fetched binaries: never committed
 artifacts/
 *.pth
 *.onnx
@@ -30,10 +30,14 @@ artifacts/
 Thumbs.db
 .DS_Store
 
-# Working notes and planning files kept locally, not published
+# Local notes, planning, and AI scratch files (never published)
 CLAUDE.md
 PLAN.md
 pending.md
 readme_ai.txt
 .claude/
-artifacts/
+*.claude*
+*readme_ai*
+*CLAUDE*
+*PLAN*
+*pending*

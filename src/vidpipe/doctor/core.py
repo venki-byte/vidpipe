@@ -3,8 +3,8 @@
 A check is a named callable that *tests* one capability of this machine and
 returns a human-readable detail string on success. Any exception it raises is
 a failure. Each check carries the fix to print when it fails, so a failing row
-always tells the user what to do next (CLAUDE.md: "every exception a user can
-trigger names the cause and the fix").
+always tells the user what to do next (every exception a user can
+trigger names the cause and the fix).
 
 Ownership: the framework owns nothing. A check that allocates GPU memory must
 release it before returning.

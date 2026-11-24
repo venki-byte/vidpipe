@@ -1,6 +1,6 @@
 """The checks behind ``vidpipe doctor``. Each one tests, never assumes.
 
-The four functional checks demanded by PLAN.md Phase 0 really run the thing: an ONNX
+The four functional checks really run the thing: an ONNX
 Runtime session with its active provider asserted, a TensorRT engine build and run, one
 NVDEC frame decoded and one NVENC frame encoded. A library that imports but cannot work
 fails its row; nothing is assumed from an import succeeding.
@@ -18,7 +18,7 @@ from vidpipe.doctor.core import Check, CheckWarning
 from vidpipe.obs.env import package_version, query_gpu
 from vidpipe.obs.power import on_mains_power
 
-VRAM_BUDGET_MB = 3277  # 3.2 GB planning budget (CLAUDE.md)
+VRAM_BUDGET_MB = 3277  # 3.2 GB planning budget
 MIN_DRIVER = {"win32": "531.61", "linux": "530.41.03"}
 MIN_PYTHON = (3, 11)
 MAX_PYTHON = (3, 12)
@@ -227,7 +227,7 @@ def package_check(dist: str, *alts: str) -> Callable[[], str]:
 
 def default_checks() -> list[Check]:
     """The ordered list of doctor checks."""
-    pip = "pip install -e '.[gpu]' (see pending.md)"
+    pip = "pip install -e '.[gpu]'"
     return [
         Check("platform", check_platform, "use Python 3.11 or 3.12 in .venv"),
         Check("gpu", check_gpu, "install the NVIDIA driver; run nvidia-smi"),

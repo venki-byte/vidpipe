@@ -3,7 +3,7 @@
 Variants A and B (CPU decode and encode, PyTorch on the GPU) are buildable now.
 Anything needing NVDEC, NVENC, ONNX Runtime or TensorRT raises
 ``NotAvailableError`` naming the missing component: a loud failure, never a silent
-substitution (CLAUDE.md rule 6). See pending.md for when those land.
+substitution (no silent fallbacks).
 """
 
 from __future__ import annotations
@@ -173,7 +173,7 @@ def build_pipeline(
 def run_job(spec: JobSpec, cancel: threading.Event | None = None) -> JobResult:
     """Build and run one job; always closes every resource.
 
-    Records ``torch.cuda.max_memory_allocated`` for the run (CLAUDE.md VRAM discipline).
+    Records ``torch.cuda.max_memory_allocated`` for the run (VRAM tracking).
     """
     source, stages, pools, fallbacks, closers = build_pipeline(spec)
     cfg = spec.pipeline

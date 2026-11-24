@@ -1,6 +1,6 @@
 """Benchmark matrix: what to run, and in what order.
 
-The default matrix is PLAN.md section 7. ``expand`` lists every configuration;
+The default matrix is the standard benchmark matrix. ``expand`` lists every configuration;
 ``schedule`` orders the runs *interleaved* (A, B, C, A, B, C, ...) so slow drift
 (laptop temperature, background load) hits all configurations alike instead of
 penalising whichever ran last.

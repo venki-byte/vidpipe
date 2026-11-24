@@ -1,4 +1,4 @@
-"""Results schema, version 1 (PLAN.md section 8).
+"""Results schema, version 1.
 
 One JSON file per benchmark invocation lives in ``results/``. Every number in
 the README and docs is read back from these files by ``vidpipe report``; none

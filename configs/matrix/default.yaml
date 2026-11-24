@@ -1,4 +1,4 @@
-# Default benchmark matrix (PLAN.md section 7).
+# Default benchmark matrix.
 name: default
 pipelines: [A, B, C, D, E]
 workloads:

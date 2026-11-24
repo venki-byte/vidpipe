@@ -1,6 +1,6 @@
 # Resume bullets (every number from a results file)
 
-Rule (CLAUDE.md): a bullet uses only numbers that appear in a results file; each source is listed under the bullet. All files were produced by `scripts/run_benchmarks.sh` from commit `39924a4`.
+Rule: a bullet uses only numbers that appear in a results file; each source is listed under the bullet. All files were produced by `scripts/run_benchmarks.sh` from commit `39924a4`.
 
 ## 1. End-to-end speed-up without changing the model
 > Built a GPU-resident video inference pipeline (NVDEC, CUDA colour kernels, TensorRT FP16, NVENC) that raised a 4x super-resolution job from 0.84 to 11.3 fps (13.5x) and a 1080p identity pipeline from 2.7 to 373.5 fps on a 4 GB laptop GPU, with frames never leaving GPU memory.

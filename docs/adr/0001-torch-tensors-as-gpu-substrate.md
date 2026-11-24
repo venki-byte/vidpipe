@@ -13,6 +13,6 @@ Every GPU buffer in the pipeline is a `torch.Tensor` on the CUDA device. Other l
 - **Raw device pointers + our own allocator.** Maximum control, but we would re-implement lifetime tracking that tensors give for free and lose `torch.cuda.max_memory_allocated` for VRAM accounting.
 
 ## Consequences
-- VRAM is measured with `torch.cuda.max_memory_allocated()` plus the NVML figure (CLAUDE.md).
+- VRAM is measured with `torch.cuda.max_memory_allocated()` plus the NVML figure (per project guidelines).
 - A borrowed pointer is only valid while the tensor is alive: a stage handing a tensor to a library must keep the tensor referenced until the library is done (stream-ordered; see ADR 0002).
 - FP16 and layout (planar `(N,3,H,W)`) are chosen once, in the colour stage.

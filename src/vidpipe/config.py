@@ -1,6 +1,6 @@
 """Typed configuration: pipeline variants, resolution presets, file locations.
 
-A pipeline variant (A to E in PLAN.md section 5) is a ``PipelineConfig`` loaded
+A pipeline variant (A to E) is a ``PipelineConfig`` loaded
 from ``configs/pipelines/<ID>.yaml``. There are no magic constants in the stage
 code: every choice that differs between variants is a field here.
 
@@ -48,7 +48,7 @@ def default_clip_dir() -> Path:
 
 
 class PipelineConfig(BaseModel):
-    """One pipeline variant. See PLAN.md section 5 for the five standard ones."""
+    """One pipeline variant. See architecture documentation for the five standard ones."""
 
     model_config = ConfigDict(extra="forbid")
 
